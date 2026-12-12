@@ -31,6 +31,9 @@ main{max-width:1040px;margin:0 auto;padding-block:20px;padding-left:max(16px,env
 #promo button{width:20%;aspect-ratio:1;background:var(--light);border:0;border-radius:6px;cursor:pointer;padding:4px}
 aside{flex:1 1 260px;max-width:360px;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:16px;display:flex;flex-direction:column;gap:14px;min-width:0}
 h1{margin:0;font-size:21px;font-weight:800}
+.top{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.lang{display:flex;gap:4px}
+.lang button{padding:3px 8px;font-size:13px}
 h2{margin:0 0 6px;font-size:13px;color:var(--muted);font-weight:700}
 .list{display:flex;flex-direction:column;gap:4px}
 button.b{font:inherit;color:var(--fg);background:transparent;border:1px solid var(--line);border-radius:6px;padding:7px 10px;cursor:pointer}
@@ -71,24 +74,25 @@ button.b.active{border-color:var(--accent);font-weight:700}
 
 <main>
   <div class="stage">
-    <div id="board" role="grid" aria-label="Šachovnica"></div>
+    <div id="board" role="grid" data-a="board"></div>
     <div id="promo" hidden></div>
   </div>
   <aside>
-    <h1>Šachové otvorenia</h1>
-    <div><h2>Otvorenie</h2><div class="list" id="openings"></div></div>
+    <div class="top"><h1 data-t="title"></h1>
+      <div class="lang" role="group" data-a="lang"><button class="b" data-l="sk">SK</button><button class="b" data-l="en">EN</button></div></div>
+    <div><h2 data-t="opening"></h2><div class="list" id="openings"></div></div>
     <div id="info"></div>
     <div id="status" aria-live="polite"></div>
-    <div><h2>Zápis ťahov</h2><div id="moves"></div></div>
+    <div><h2 data-t="moves"></h2><div id="moves"></div></div>
     <div class="ctl">
-      <button class="b" id="start" aria-label="Na začiatok">⏮</button>
-      <button class="b" id="prev" aria-label="Ťah späť">◀</button>
-      <button class="b" id="next" aria-label="Ďalší ťah">▶</button>
-      <button class="b" id="end" aria-label="Na koniec">⏭</button>
-      <button class="b" id="flip" >⇅ Otočiť šachovnicu</button>
-      <a class="b" id="analyze" target="_blank" rel="noopener">Analyzovať na Chess.com ↗</a>
-      <button class="b" id="copy">Kopírovať PGN</button>
-      <textarea id="pgnbox" rows="4" readonly aria-label="Zápis partie vo formáte PGN" hidden></textarea>
+      <button class="b" id="start" data-a="start">⏮</button>
+      <button class="b" id="prev" data-a="prev">◀</button>
+      <button class="b" id="next" data-a="next">▶</button>
+      <button class="b" id="end" data-a="end">⏭</button>
+      <button class="b" id="flip" data-t="flip" ></button>
+      <a class="b" id="analyze" target="_blank" rel="noopener" data-t="analyze"></a>
+      <button class="b" id="copy"></button>
+      <textarea id="pgnbox" rows="4" readonly data-a="pgn" hidden></textarea>
     </div>
   </aside>
 </main>
@@ -239,8 +243,27 @@ O:[['365Chess',E365+"D68_Queen's_Gambit_Declined_Orthodox_defence_classical_vari
 P:[['365Chess',E365+"D43-D49_Queen's_Gambit_Declined_semi-Slav"]],Q:[['365Chess',E365+"D29_Queen's_Gambit_Accepted_classical_Smyslov_variation"]],R:[['Wikipedia',W+'Tarrasch_Defense']]
 };
 const LIMIT=30; // 15 ťahov bieleho aj čierneho
+const NAMES_EN={
+'Talianska hra':'Italian Game','Francúzska obrana':'French Defence','Sicílska obrana':'Sicilian Defence','Dámsky gambit':"Queen's Gambit",
+'Giuoco Pianissimo':'Giuoco Pianissimo','Giuoco Piano: Møllerov útok':'Giuoco Piano: Møller Attack','Evansov gambit: Laskerova obrana':'Evans Gambit: Lasker Defence','Dva jazdci: Knorreho variant':'Two Knights: Knorre Variation','Dva jazdci: Max Langeho útok':'Two Knights: Max Lange Attack','Dva jazdci: moderné 4.d3':'Two Knights: Modern 4.d3',
+'Winawerov variant':'Winawer Variation','Klasický variant':'Classical Variation','Tarraschov variant':'Tarrasch Variation','Zatvorený (postupový) variant':'Advance Variation','Výmenný variant':'Exchange Variation','Rubinsteinov variant':'Rubinstein Variation',
+'Najdorfov variant':'Najdorf Variation','Dračí variant: juhoslovanský útok':'Dragon: Yugoslav Attack','Svešnikovov variant':'Sveshnikov Variation','Tajmanovov variant':'Taimanov Variation','Alapinov variant':'Alapin Variation',
+'Odmietnutý: ortodoxná obrana':'Declined: Orthodox Defence','Odmietnutý: výmenný variant':'Declined: Exchange Variation','Slovanská obrana: holandský variant':'Slav Defence: Dutch Variation','Poloslovanská: meranský variant':'Semi-Slav: Meran Variation','Prijatý: Smyslovov variant':'Accepted: Smyslov Variation','Tarraschova obrana':'Tarrasch Defence'
+};
+const TEXT={
+sk:{title:'Šachové otvorenia',opening:'Otvorenie',free:'Voľná hra',moves:'Zápis ťahov',empty:'Potiahni figúrkou alebo klikni na ňu.',start:'Na začiatok',prev:'Ťah späť',next:'Ďalší ťah',end:'Na koniec',flip:'⇅ Otočiť šachovnicu',analyze:'Analyzovať na Chess.com ↗',copy:'Kopírovať PGN',copied:'Skopírované',board:'Šachovnica',pgn:'Zápis partie vo formáte PGN',lang:'Jazyk',
+  white:'biely',black:'čierny',wp:'biela figúrka',bp:'čierna figúrka',pieces:{P:'pešiak',N:'jazdec',B:'strelec',R:'veža',Q:'dáma',K:'kráľ'},
+  mate:w=>`Mat. Vyhral ${w}.`,stale:'Pat. Remíza.',limit:'Dosiahnutý limit 15 ťahov.',turn:(n,w,c)=>`Ťah ${n} z 15. Na ťahu je ${w}${c?', dostal šach':''}.`,
+  theory:n=>`Teória po ${n}. ťah.`,done:'Koniec variantu, môžeš hrať ďalej.',off:'Hráš mimo uloženého variantu.',source:'Zdroj'},
+en:{title:'Chess openings',opening:'Opening',free:'Free play',moves:'Moves',empty:'Drag a piece or click on it.',start:'Go to start',prev:'Previous move',next:'Next move',end:'Go to end',flip:'⇅ Flip board',analyze:'Analyze on Chess.com ↗',copy:'Copy PGN',copied:'Copied',board:'Chessboard',pgn:'Game in PGN format',lang:'Language',
+  white:'White',black:'Black',wp:'white',bp:'black',pieces:{P:'pawn',N:'knight',B:'bishop',R:'rook',Q:'queen',K:'king'},
+  mate:w=>`Checkmate. ${w} wins.`,stale:'Stalemate. Draw.',limit:'15-move limit reached.',turn:(n,w,c)=>`Move ${n} of 15. ${w} to move${c?', in check':''}.`,
+  theory:n=>`Theory up to move ${n}.`,done:'End of the line, you can play on.',off:'You have left the saved line.',source:'Source'}
+};
+let lang='sk';
+try{if(localStorage.getItem('lang')==='en')lang='en'}catch(e){}
+const T=()=>TEXT[lang],nm=n=>lang==='en'?NAMES_EN[n]||n:n;
 const $=id=>document.getElementById(id);
-const NAMES={P:'pešiak',N:'jazdec',B:'strelec',R:'veža',Q:'dáma',K:'kráľ'};
 const piece=p=>`<svg viewBox="0 0 100 100" fill="url(#${color(p)==='w'?'gw':'gb'})" stroke="#111" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"><use href="#${p.toUpperCase()}"/></svg>`;
 let states=[initial()],played=[],pos=0,sel=-1,flipped=false,group=-1,chosen=null,lineLen=0,drag=null;
 const cur=()=>states[pos];
@@ -266,14 +289,14 @@ function renderMenu(){
     if(pressed!==null)b.setAttribute('aria-pressed',pressed);
     b.dataset.k=text+cls;parent.append(b);return b;
   };
-  add(box,'Voľná hra',!chosen,'',()=>{group=-1;load(-1);renderMenu()});
+  add(box,T().free,!chosen,'',()=>{group=-1;load(-1);renderMenu()});
   OPENINGS.forEach(([name,list],g)=>{
     const open=group===g;
-    const head=add(box,(open?'▾ ':'▸ ')+name,null,list.includes(chosen)?'active':'',()=>{group=open?-1:g;renderMenu();$('openings').querySelectorAll('.head')[g].focus()});
+    const head=add(box,(open?'▾ ':'▸ ')+nm(name),null,list.includes(chosen)?'active':'',()=>{group=open?-1:g;renderMenu();$('openings').querySelectorAll('.head')[g].focus()});
     head.classList.add('head');head.setAttribute('aria-expanded',open);
     if(!open)return;
     const sub=document.createElement('div');sub.className='list sub';box.append(sub);
-    list.forEach((x,v)=>add(sub,x[0],x===chosen,'',()=>{load(g,v);renderMenu()}));
+    list.forEach((x,v)=>add(sub,nm(x[0]),x===chosen,'',()=>{load(g,v);renderMenu()}));
   });
 }
 function go(p){pos=Math.max(0,Math.min(played.length,p));sel=-1;$('promo').hidden=true;render()}
@@ -285,7 +308,7 @@ function tryMove(to){
   const box=$('promo');box.innerHTML='';box.hidden=false;
   for(const m of ms){
     const btn=document.createElement('button');
-    btn.setAttribute('aria-label',NAMES[m.promo]);
+    btn.setAttribute('aria-label',T().pieces[m.promo]);
     btn.innerHTML=piece(cur().turn==='w'?m.promo:m.promo.toLowerCase());
     btn.onclick=()=>{box.hidden=true;play(m)};
     box.append(btn);
@@ -302,28 +325,28 @@ function render(){
     const i=flipped?63-v:v,p=s.b[i],el=document.createElement('button');
     el.className='sq'+(((i>>3)+i)%2?' d':'')+(i===sel||(last&&(i===last.from||i===last.to))?' mark':'')+(targets.has(i)?' to':'')+(p?' occ':'');
     el.dataset.i=i;
-    el.setAttribute('aria-label',sqName(i)+(p?', '+(color(p)==='w'?'biela figúrka ':'čierna figúrka ')+NAMES[p.toUpperCase()]:''));
+    el.setAttribute('aria-label',sqName(i)+(p?', '+(color(p)==='w'?T().wp:T().bp)+' '+T().pieces[p.toUpperCase()]:''));
     el.innerHTML=(v%8===0?`<span class="c r">${sqName(i)[1]}</span>`:'')+(v>=56?`<span class="c f">${sqName(i)[0]}</span>`:'')+(p?piece(p):'');
     board.append(el);
   }
   if(focus!==undefined)board.querySelector(`[data-i="${focus}"]`)?.focus();
 
-  const who=s.turn==='w'?'biely':'čierny';
-  $('status').textContent=!moves.length?(inCheck(s,s.turn)?`Mat. Vyhral ${s.turn==='w'?'čierny':'biely'}.`:'Pat. Remíza.')
-    :pos>=LIMIT?'Dosiahnutý limit 15 ťahov.':`Ťah ${(pos>>1)+1} z 15. Na ťahu je ${who}${inCheck(s,s.turn)?', dostal šach':''}.`;
+  const t=T(),who=s.turn==='w'?t.white:t.black;
+  $('status').textContent=!moves.length?(inCheck(s,s.turn)?t.mate(s.turn==='w'?t.black:t.white):t.stale)
+    :pos>=LIMIT?t.limit:t.turn((pos>>1)+1,who,inCheck(s,s.turn));
   const info=$('info');info.innerHTML='';
   if(chosen){
     const [name,key,line]=chosen,n=line.split(' ').length,[src,url]=SOURCES[key][0];
-    const note=pos<lineLen?`Teória po ${Math.ceil(n/2)}. ťah.`:pos===n&&lineLen===n?'Koniec variantu, môžeš hrať ďalej.':'Hráš mimo uloženého variantu.';
-    info.innerHTML=`<strong>${name}</strong><br>${note} Zdroj: <a href="${url}" target="_blank" rel="noopener">${src}</a>`;
+    const note=pos<lineLen?t.theory(Math.ceil(n/2)):pos===n&&lineLen===n?t.done:t.off;
+    info.innerHTML=`<strong>${nm(name)}</strong><br>${note} ${t.source}: <a href="${url}" target="_blank" rel="noopener">${src}</a>`;
   }
   $('analyze').href='https://www.chess.com/analysis?'+(played.length?'pgn='+encodeURIComponent(pgn()):'fen='+encodeURIComponent(fen(s,pos)))+'&flip='+flipped;
-  $('copy').disabled=!played.length;$('copy').textContent='Kopírovať PGN';$('pgnbox').hidden=true;
+  $('copy').disabled=!played.length;$('copy').textContent=t.copy;$('pgnbox').hidden=true;
   const list=$('moves');
-  list.innerHTML=played.length?'':'<span style="grid-column:1/-1" class="n">Potiahni figúrkou alebo klikni na ňu.</span>';
+  list.innerHTML=played.length?'':`<span style="grid-column:1/-1" class="n">${T().empty}</span>`;
   played.forEach((x,i)=>{
     if(i%2===0)list.insertAdjacentHTML('beforeend',`<span class="n">${i/2+1}.</span>`);
-    list.insertAdjacentHTML('beforeend',`<span class="${(i===pos-1?'cur':'')+(chosen&&i>=lineLen?' own':'')}">${x.n}</span>`);
+    list.insertAdjacentHTML('beforeend',`<span class="${(i===pos-1?'cur':'')+(chosen&&i>=lineLen?' own':'')}">${lang==='en'?x.en:x.n}</span>`);
     if(i%2===0&&i===played.length-1)list.insertAdjacentHTML('beforeend','<span></span>');
   });
   $('start').disabled=$('prev').disabled=pos===0;
@@ -378,12 +401,24 @@ $('end').onclick=()=>go(played.length);
 $('copy').onclick=()=>{
   const text=pgn(),show=()=>{const t=$('pgnbox');t.value=text;t.hidden=false;t.select()};
   if(!navigator.clipboard){show();return}
-  navigator.clipboard.writeText(text).then(()=>$('copy').textContent='Skopírované',show);
+  navigator.clipboard.writeText(text).then(()=>$('copy').textContent=T().copied,show);
 };
 $('flip').onclick=()=>{flipped=!flipped;render()};
 window.addEventListener('keydown',e=>{
   if(e.key==='ArrowLeft')go(pos-1);
   if(e.key==='ArrowRight')go(pos+1);
 });
-load(-1);renderMenu();
+function applyLang(){
+  const t=T();
+  document.documentElement.lang=lang;document.title=t.title;
+  document.querySelectorAll('[data-t]').forEach(e=>e.textContent=t[e.dataset.t]);
+  document.querySelectorAll('[data-a]').forEach(e=>e.setAttribute('aria-label',t[e.dataset.a]));
+  document.querySelectorAll('.lang button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.l===lang));
+  renderMenu();render();
+}
+document.querySelectorAll('.lang button').forEach(b=>b.onclick=()=>{
+  lang=b.dataset.l;try{localStorage.setItem('lang',lang)}catch(e){}
+  $('promo').hidden=true;applyLang();
+});
+load(-1);applyLang();
 </script>
