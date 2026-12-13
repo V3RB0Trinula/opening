@@ -1,0 +1,719 @@
+<!doctype html>
+<html lang="sk">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>body{margin:0}[hidden]{display:none!important}</style>
+<title>Šachové otvorenia</title>
+<meta name="claude:search" content="Jednoduchá aplikácia na učenie šachových otvorení. Šachovnica 8×8 s figúrkami, ťahanie alebo klikanie, zápis ťahov a prehrávanie vybraných otvorení. Chess opening trainer.">
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+/* rozloženie: šachovnica vľavo, panel s otvoreniami a zápisom vpravo; na mobile pod sebou */
+:root{--bg:#eef0f3;--panel:#fff;--fg:#1f242b;--muted:#646d79;--line:#d8dde4;--accent:#3f6690;--on-accent:#fff;
+--light:#eae9d2;--dark:#4b7399;--mark:rgba(246,214,70,.55);--hint:rgba(20,30,40,.28);--bad:#d3382f;--good:#3d8b4f;--arrow:#e07b16;--font:'Nunito Sans',system-ui,sans-serif}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#262421;--panel:#312f2b;--fg:#ecebe6;--muted:#a7a49c;--line:#46433d;--accent:#7ba3cd;--on-accent:#14202c;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#262421;--panel:#312f2b;--fg:#ecebe6;--muted:#a7a49c;--line:#46433d;--accent:#7ba3cd;--on-accent:#14202c;color-scheme:dark}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--fg);font:15px/1.45 var(--font)}
+main{max-width:1040px;margin:0 auto;padding-block:20px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:flex;flex-wrap:wrap;gap:20px;align-items:flex-start;justify-content:center}
+.stage{flex:1 1 340px;max-width:min(680px,max(340px,calc(100vh - 150px)));min-width:0;position:relative}
+.bw{position:relative}
+.bw[data-board="brown"]{--light:#edd6b0;--dark:#b88762}
+.sq svg{filter:drop-shadow(0 2px 1.5px rgba(0,0,0,.32))}
+#fx{position:absolute;inset:0;pointer-events:none;overflow:visible;z-index:6}
+#fx>*{position:absolute}
+#fx svg{width:100%;height:100%}
+#arrow{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+#coach{margin-bottom:10px;padding:10px 12px;border-radius:8px;background:var(--panel);border:2px solid var(--accent);font-weight:700}
+#coach.no{border-color:var(--bad)}#coach.ok{border-color:var(--good)}
+#coach p{margin:4px 0 0;font-weight:400}
+#coach .row{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.sq.bad::before{content:"";position:absolute;inset:0;background:var(--bad);opacity:.8}
+.seg{display:flex;gap:6px;align-items:center}
+.seg button{flex:1}
+.seg{flex-wrap:wrap}
+#gear,#close{display:flex;align-items:center;justify-content:center;width:38px;height:38px;padding:0}
+dialog{width:min(420px,calc(100vw - 32px));max-height:calc(100vh - 40px);overflow:auto;background:var(--panel);color:var(--fg);border:1px solid var(--line);border-radius:10px;padding:16px}
+dialog[open]{display:flex;flex-direction:column;gap:14px}
+dialog::backdrop{background:rgba(0,0,0,.55)}
+dialog h2{margin-bottom:0}
+dialog .top h2{font-size:18px;color:var(--fg)}
+dialog .lang{flex:1}.lang button{flex:1}
+#sets{display:flex;flex-direction:column;gap:6px;margin-top:6px}
+#sets button{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:4px 10px}
+#sets .prev{display:flex;background:#b7c0c9;border-radius:4px}
+#sets .prev svg{width:34px;height:34px}
+#credits{margin:0;font-size:11px;color:var(--muted)}
+.seg span{font-size:13px;color:var(--muted);font-weight:700}
+#sides[hidden]{display:none}
+#board{display:grid;grid-template-columns:repeat(8,1fr);grid-template-rows:repeat(8,1fr);aspect-ratio:1;width:100%;border-radius:4px;overflow:hidden;touch-action:none;user-select:none}
+.sq{position:relative;border:0;padding:0;background:var(--light);cursor:pointer;min-width:0;min-height:0;font:inherit}
+.sq.d{background:var(--dark)}
+.sq.mark::before{content:"";position:absolute;inset:0;background:var(--mark)}
+.sq svg{position:absolute;inset:3%;width:94%;height:94%;pointer-events:none}
+.sq.to::after{content:"";position:absolute;inset:36%;border-radius:50%;background:var(--hint)}
+.sq.to.occ::after{inset:3%;background:none;border:4px solid var(--hint)}
+.c{position:absolute;font-weight:800;font-size:clamp(10px,2.2vw,16px);line-height:1;color:var(--dark);pointer-events:none}
+.d .c{color:var(--light)}
+.c.r{top:5%;left:7%}.c.f{bottom:5%;right:8%}
+#ghost{position:fixed;pointer-events:none;z-index:20}
+#promo{position:absolute;inset:0;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;gap:8px}
+#promo button{width:20%;aspect-ratio:1;background:var(--light);border:0;border-radius:6px;cursor:pointer;padding:4px}
+aside{flex:1 1 260px;max-width:360px;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:16px;display:flex;flex-direction:column;gap:14px;min-width:0}
+h1{margin:0;font-size:21px;font-weight:800}
+.top{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.lang{display:flex;gap:4px}
+.lang button{padding:3px 8px;font-size:13px}
+h2{margin:0 0 6px;font-size:13px;color:var(--muted);font-weight:700}
+.list{display:flex;flex-direction:column;gap:4px}
+button.b{font:inherit;color:var(--fg);background:transparent;border:1px solid var(--line);border-radius:6px;padding:7px 10px;cursor:pointer}
+button.b:disabled{opacity:.4;cursor:default}
+.list button{text-align:left}
+button.b[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--on-accent);font-weight:700}
+button:focus-visible{outline:3px solid var(--accent);outline-offset:-3px}
+#moves{display:grid;grid-template-columns:2.5em 1fr 1fr;gap:2px 8px;max-height:200px;overflow:auto;font-variant-numeric:tabular-nums}
+#moves span{padding:1px 6px;border-radius:4px}
+#moves .n{color:var(--muted)}
+#moves .cur{background:var(--mark)}
+.ctl{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+#flip,#analyze,#copy,#pgnbox{grid-column:1/-1}
+#pgnbox{width:100%;font:13px/1.4 var(--font);color:var(--fg);background:transparent;border:1px solid var(--line);border-radius:6px;padding:8px;resize:vertical}
+#analyze{text-align:center;text-decoration:none;color:var(--on-accent);background:var(--accent);border-radius:6px;padding:8px;font-weight:700}
+.sub{margin:0 0 4px 14px}
+.sub h3{margin:8px 0 0;font-size:13px;color:var(--muted)}
+.sub button{font-size:14px;padding-block:5px}
+button.b.active{border-color:var(--accent);font-weight:700}
+#info{font-size:14px}#info:empty{display:none}#info a{color:var(--accent)}
+#moves .own{font-style:italic}
+@media (min-width:700px){.stage{position:sticky;top:calc(env(safe-area-inset-top,0px) + 20px)}}
+#status{font-weight:700}
+</style>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nunito+Sans:wght@400;700;800&display=swap">
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+<defs>
+<linearGradient id="gw" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="#d6d3cb"/></linearGradient><linearGradient id="gb" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#747474"/><stop offset="1" stop-color="#262626"/></linearGradient><linearGradient id="ww" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="11" y2="3" spreadMethod="reflect"><stop offset="0" stop-color="#f6dfae"/><stop offset="0.5" stop-color="#e8c586"/><stop offset="1" stop-color="#d5ab6a"/></linearGradient><linearGradient id="wb" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="11" y2="3" spreadMethod="reflect"><stop offset="0" stop-color="#8d5b36"/><stop offset="0.5" stop-color="#6b3f22"/><stop offset="1" stop-color="#4a2913"/></linearGradient><linearGradient id="dw" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="100" y2="0"><stop offset="0" stop-color="#fffaf0"/><stop offset="0.54" stop-color="#fffaf0"/><stop offset="0.54" stop-color="#d9ccb0"/><stop offset="1" stop-color="#d9ccb0"/></linearGradient><linearGradient id="db" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="100" y2="0"><stop offset="0" stop-color="#4b5058"/><stop offset="0.54" stop-color="#4b5058"/><stop offset="0.54" stop-color="#25282d"/><stop offset="1" stop-color="#25282d"/></linearGradient>
+</defs>
+</svg>
+
+<main>
+  <div class="stage">
+    <div id="coach" aria-live="assertive" hidden></div>
+    <div class="bw">
+      <div id="board" role="grid" data-a="board"></div>
+      <svg id="arrow" viewBox="0 0 8 8" aria-hidden="true"></svg>
+      <div id="fx" aria-hidden="true"></div>
+      <div id="promo" hidden></div>
+    </div>
+  </div>
+  <aside>
+    <div class="top"><h1 data-t="title"></h1>
+      <button class="b" id="gear" data-a="settings" aria-haspopup="dialog"><svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M10.3 2h3.4l.5 2.6 1.6.7 2.2-1.5 2.4 2.4-1.5 2.2.7 1.6 2.4.5v3.4l-2.6.5-.7 1.6 1.5 2.2-2.4 2.4-2.2-1.5-1.6.7-.3 2.2h-3.4l-.5-2.6-1.6-.7-2.2 1.5-2.4-2.4 1.5-2.2-.7-1.6L2 13.7v-3.4l2.6-.5.7-1.6-1.5-2.2 2.4-2.4 2.2 1.5 1.6-.7zM12 8.500a3.500 3.500 0 1 0 0 7 3.500 3.500 0 0 0 0-7z"/></svg></button></div>
+    <div class="seg" role="group"><button class="b" data-mode="study" data-t="study"></button><button class="b" data-mode="train" data-t="training"></button></div>
+    <div class="seg" id="sides" role="group" hidden><span data-t="playAs"></span><button class="b" data-side="w" data-t="asWhite"></button><button class="b" data-side="b" data-t="asBlack"></button></div>
+    <div><h2 data-t="opening"></h2><div class="list" id="openings"></div></div>
+    <div id="info"></div>
+    <div id="status" aria-live="polite"></div>
+    <div><h2 data-t="moves"></h2><div id="moves"></div></div>
+    <div class="ctl">
+      <button class="b" id="start" data-a="start">⏮</button>
+      <button class="b" id="prev" data-a="prev">◀</button>
+      <button class="b" id="next" data-a="next">▶</button>
+      <button class="b" id="end" data-a="end">⏭</button>
+      <button class="b" id="flip" data-t="flip" ></button>
+      <a class="b" id="analyze" target="_blank" rel="noopener" data-t="analyze"></a>
+      <button class="b" id="copy"></button>
+      <textarea id="pgnbox" rows="4" readonly data-a="pgn" hidden></textarea>
+    </div>
+  </aside>
+</main>
+
+<dialog id="settings">
+  <div class="top"><h2 data-t="settings"></h2><button class="b" id="close" data-a="close">✕</button></div>
+  <div class="seg" role="group"><span data-t="lang"></span><div class="lang"><button class="b" data-l="sk">Slovenčina</button><button class="b" data-l="en">English</button></div></div>
+  <div class="seg" role="group"><span data-t="anim"></span><button class="b" data-anim="arcade" data-t="arcade"></button><button class="b" data-anim="smooth" data-t="smooth"></button><button class="b" data-anim="none" data-t="none"></button></div>
+  <div class="seg" role="group"><span data-t="boardColor"></span><button class="b" data-board="blue" data-t="blue"></button><button class="b" data-board="brown" data-t="brown"></button></div>
+  <div role="group"><h2 data-t="pieces_"></h2><div id="sets"></div></div>
+</dialog>
+
+<script>
+//ENGINE
+const FILES='abcdefgh';
+const sqName=i=>FILES[i%8]+(8-(i>>3));
+const sqIdx=s=>(8-+s[1])*8+FILES.indexOf(s[0]);
+const color=p=>p===p.toUpperCase()?'w':'b';
+const initial=()=>({b:[...'rnbqkbnr','p','p','p','p','p','p','p','p',...Array(32).fill(''),...'PPPPPPPP',...'RNBQKBNR'],turn:'w',castle:'KQkq',ep:-1});
+const DIRS={N:[[1,2],[2,1],[-1,2],[-2,1],[1,-2],[2,-1],[-1,-2],[-2,-1]],B:[[1,1],[1,-1],[-1,1],[-1,-1]],R:[[1,0],[-1,0],[0,1],[0,-1]]};
+DIRS.Q=DIRS.K=[...DIRS.B,...DIRS.R];
+const on=(r,f)=>r>=0&&r<8&&f>=0&&f<8;
+function attacked(b,i,by){
+  const r=i>>3,f=i%8,is=(y,x,t)=>on(y,x)&&b[y*8+x]===(by==='w'?t:t.toLowerCase());
+  const pr=r+(by==='w'?1:-1);
+  if(is(pr,f-1,'P')||is(pr,f+1,'P'))return true;
+  if(DIRS.N.some(([a,c])=>is(r+a,f+c,'N'))||DIRS.K.some(([a,c])=>is(r+a,f+c,'K')))return true;
+  for(const t of ['B','R'])for(const [a,c] of DIRS[t]){
+    let y=r+a,x=f+c;
+    while(on(y,x)&&!b[y*8+x]){y+=a;x+=c}
+    if(is(y,x,t)||is(y,x,'Q'))return true;
+  }
+  return false;
+}
+const inCheck=(s,side)=>attacked(s.b,s.b.indexOf(side==='w'?'K':'k'),side==='w'?'b':'w');
+function apply(s,m){
+  const b=s.b.slice(),p=b[m.from],t=p.toUpperCase();
+  b[m.to]=m.promo?(s.turn==='w'?m.promo:m.promo.toLowerCase()):p; b[m.from]='';
+  if(t==='P'&&m.to===s.ep)b[m.to+(s.turn==='w'?8:-8)]='';
+  if(t==='K'&&Math.abs(m.to-m.from)===2){
+    const [rf,rt]=m.to>m.from?[m.from+3,m.from+1]:[m.from-4,m.from-1];
+    b[rt]=b[rf];b[rf]='';
+  }
+  let castle=s.castle;
+  for(const [sq,flags] of [[60,'KQ'],[4,'kq'],[63,'K'],[56,'Q'],[7,'k'],[0,'q']])
+    if(m.from===sq||m.to===sq)for(const c of flags)castle=castle.replace(c,'');
+  const ep=t==='P'&&Math.abs(m.to-m.from)===16?(m.from+m.to)/2:-1;
+  return {b,turn:s.turn==='w'?'b':'w',castle,ep,half:t==='P'||s.b[m.to]?0:(s.half||0)+1};
+}
+function legal(s){
+  const out=[],me=s.turn,him=me==='w'?'b':'w';
+  s.b.forEach((p,i)=>{
+    if(!p||color(p)!==me)return;
+    const t=p.toUpperCase(),r=i>>3,f=i%8;
+    const add=to=>{
+      if(t==='P'&&(to<8||to>55))for(const promo of 'QRBN')out.push({from:i,to,promo});
+      else out.push({from:i,to});
+    };
+    if(t==='P'){
+      const d=me==='w'?-1:1,y=r+d;
+      if(!s.b[y*8+f]){add(y*8+f);if(r===(me==='w'?6:1)&&!s.b[(y+d)*8+f])add((y+d)*8+f)}
+      for(const x of [f-1,f+1])if(on(y,x)){const j=y*8+x;if(j===s.ep||(s.b[j]&&color(s.b[j])===him))add(j)}
+      return;
+    }
+    for(const [a,c] of DIRS[t]){
+      let y=r+a,x=f+c;
+      while(on(y,x)){
+        const q=s.b[y*8+x];
+        if(!q||color(q)===him)add(y*8+x);
+        if(q||t==='N'||t==='K')break;
+        y+=a;x+=c;
+      }
+    }
+    if(t==='K'&&i===(me==='w'?60:4)&&!attacked(s.b,i,him)){
+      const [k,q]=me==='w'?['K','Q']:['k','q'];
+      if(s.castle.includes(k)&&!s.b[i+1]&&!s.b[i+2]&&!attacked(s.b,i+1,him))add(i+2);
+      if(s.castle.includes(q)&&!s.b[i-1]&&!s.b[i-2]&&!s.b[i-3]&&!attacked(s.b,i-1,him))add(i-2);
+    }
+  });
+  return out.filter(m=>!inCheck(apply(s,m),me));
+}
+const SK={N:'J',B:'S',R:'V',Q:'D',K:'K'};
+function notation(s,m,L=SK){
+  const t=s.b[m.from].toUpperCase(),next=apply(s,m);
+  let n;
+  if(t==='K'&&Math.abs(m.to-m.from)===2)n=m.to>m.from?'O-O':'O-O-O';
+  else{
+    const cap=s.b[m.to]||(t==='P'&&m.to===s.ep);
+    if(t==='P')n=(cap?FILES[m.from%8]+'x':'')+sqName(m.to)+(m.promo?'='+L[m.promo]:'');
+    else{
+      const others=legal(s).filter(o=>o.to===m.to&&o.from!==m.from&&s.b[o.from]===s.b[m.from]);
+      let dis='';
+      if(others.length)dis=others.every(o=>o.from%8!==m.from%8)?FILES[m.from%8]:others.every(o=>(o.from>>3)!==(m.from>>3))?sqName(m.from)[1]:sqName(m.from);
+      n=L[t]+dis+(cap?'x':'')+sqName(m.to);
+    }
+  }
+  if(inCheck(next,next.turn))n+=legal(next).length?'+':'#';
+  return n;
+}
+function fen(s,ply){
+  const rows=[0,1,2,3,4,5,6,7].map(r=>{let o='',n=0;for(const p of s.b.slice(r*8,r*8+8)){if(!p)n++;else{o+=(n||'')+p;n=0}}return o+(n||'')});
+  return `${rows.join('/')} ${s.turn} ${s.castle||'-'} ${s.ep<0?'-':sqName(s.ep)} ${s.half||0} ${(ply>>1)+1}`;
+}
+const EN={N:'N',B:'B',R:'R',Q:'Q',K:'K'};
+function parse(line){
+  let s=initial();
+  return line.split(' ').map(san=>{
+    const m=legal(s).find(x=>notation(s,x,EN).replace(/[+#]/g,'')===san.replace(/[+#]/g,''));
+    if(!m)throw Error('Neplatný ťah '+san+' v línii '+line);
+    s=apply(s,m);return m;
+  });
+}
+//UI
+const OPENINGS=[
+['Talianska hra',[
+ ['Giuoco Pianissimo','W','e4 e5 Nf3 Nc6 Bc4 Bc5 c3 Nf6 d3 O-O O-O d5'],
+ ['Giuoco Piano: Møllerov útok','W','e4 e5 Nf3 Nc6 Bc4 Bc5 c3 Nf6 d4 exd4 cxd4 Bb4+ Nc3 Nxe4 O-O Bxc3 d5 Bf6 Re1 Ne7 Rxe4 d6 Bg5 Bxg5 Nxg5 h6 Qe2 hxg5 Re1'],
+ ['Evansov gambit: Laskerova obrana','E','e4 e5 Nf3 Nc6 Bc4 Bc5 b4 Bxb4 c3 Ba5 O-O d6 d4 Bb6'],
+ ['Dva jazdci: Knorreho variant','T','e4 e5 Nf3 Nc6 Bc4 Nf6 Ng5 d5 exd5 Na5 Bb5+ c6 dxc6 bxc6 Be2 h6 Nf3 e4 Ne5 Bd6 d4 Qc7 Bd2'],
+ ['Dva jazdci: Max Langeho útok','T','e4 e5 Nf3 Nc6 Bc4 Nf6 d4 exd4 O-O Bc5 e5 d5 exf6 dxc4 Re1+ Be6 Ng5 Qd5 Nc3'],
+ ['Dva jazdci: moderné 4.d3','C','e4 e5 Nf3 Nc6 Bc4 Nf6 d3 Be7']
+]],
+['Francúzska obrana',[
+ ["7.Dg4 0-0: hlavná línia", ["365Chess", "https://www.365chess.com/opening.php?m=24&n=42810&ms=e4.e6.d4.d5.Nc3.Bb4.e5.c5.a3.Bxc3.bxc3.Ne7.Qg4.O-O.Bd3.Nbc6.Qh5.Ng6.Nf3.Qc7.Be3.c4.Bxg6"], "e4 e6 d4 d5 Nc3 Bb4 e5 c5 a3 Bxc3+ bxc3 Ne7 Qg4 O-O Bd3 Nbc6 Qh5 Ng6 Nf3 Qc7 Be3 c4 Bxg6", "Winawer (3.Jc3 Sb4)"],
+ ["7.Dg4 0-0 8.Sd3 f5", ["365Chess", "https://www.365chess.com/opening.php?m=27&n=14372&ms=e4.e6.d4.d5.Nc3.Bb4.e5.c5.a3.Bxc3.bxc3.Ne7.Qg4.O-O.Bd3.f5.exf6.Rxf6.Bg5.Rf7.Qh5.g6.Qd1.Nbc6.Nf3.Qf8.O-O.c4.Be2.h6"], "e4 e6 d4 d5 Nc3 Bb4 e5 c5 a3 Bxc3+ bxc3 Ne7 Qg4 O-O Bd3 f5 exf6 Rxf6 Bg5 Rf7 Qh5 g6 Qd1 Nbc6 Nf3 Qf8 O-O c4 Be2 h6", "Winawer (3.Jc3 Sb4)"],
+ ["Otrávený pešiak", ["365Chess", "https://www.365chess.com/opening.php?m=32&n=3920191&ms=e4.e6.d4.d5.Nc3.Bb4.e5.c5.a3.Bxc3.bxc3.Ne7.Qg4.Qc7.Qxg7.Rg8.Qxh7.cxd4.Ne2.Nbc6.f4.dxc3.h4.Bd7.h5.O-O-O.Qd3.Nf5.Rb1.d4"], "e4 e6 d4 d5 Nc3 Bb4 e5 c5 a3 Bxc3+ bxc3 Ne7 Qg4 Qc7 Qxg7 Rg8 Qxh7 cxd4 Ne2 Nbc6 f4 dxc3 h4 Bd7 h5 O-O-O Qd3 Nf5 Rb1 d4", "Winawer (3.Jc3 Sb4)"],
+ ["Pozičný 7.Jf3", ["365Chess", "https://www.365chess.com/opening.php?m=19&n=44091&ms=e4.e6.d4.d5.Nc3.Bb4.e5.c5.a3.Bxc3.bxc3.Ne7.Nf3.Qc7.a4.b6.Bb5.Bd7"], "e4 e6 d4 d5 Nc3 Bb4 e5 c5 a3 Bxc3+ bxc3 Ne7 Nf3 Qc7 a4 b6 Bb5+ Bd7", "Winawer (3.Jc3 Sb4)"],
+ ["6...Dc7", ["365Chess", "https://www.365chess.com/opening.php?m=21&n=56730&ms=e4.e6.d4.d5.Nc3.Bb4.e5.c5.a3.Bxc3.bxc3.Qc7.Qg4.f5.Qg3.cxd4.cxd4.Ne7.Ne2.O-O"], "e4 e6 d4 d5 Nc3 Bb4 e5 c5 a3 Bxc3+ bxc3 Qc7 Qg4 f5 Qg3 cxd4 cxd4 Ne7 Ne2 O-O", "Winawer (3.Jc3 Sb4)"],
+ ["Steinitz: 7...Db6", ["365Chess", "https://www.365chess.com/opening.php?m=32&n=5025539&ms=e4.e6.d4.d5.Nc3.Nf6.e5.Nfd7.f4.c5.Nf3.Nc6.Be3.Qb6.Na4.Qa5.c3.cxd4.b4.Nxb4.cxb4.Bxb4.Bd2.Bxd2.Nxd2.O-O.Bd3.b5.Nb2.Nb6"], "e4 e6 d4 d5 Nc3 Nf6 e5 Nfd7 f4 c5 Nf3 Nc6 Be3 Qb6 Na4 Qa5+ c3 cxd4 b4 Nxb4 cxb4 Bxb4+ Bd2 Bxd2+ Nxd2 O-O Bd3 b5 Nb2 Nb6", "Klasická (3.Jc3 Jf6)"],
+ ["Steinitz: 7...a6", ["365Chess", "https://www.365chess.com/opening.php?m=19&n=149&ms=e4.e6.d4.d5.Nc3.Nf6.e5.Nfd7.f4.c5.Nf3.Nc6.Be3.a6.Qd2.b5.dxc5.Bxc5"], "e4 e6 d4 d5 Nc3 Nf6 e5 Nfd7 f4 c5 Nf3 Nc6 Be3 a6 Qd2 b5 dxc5 Bxc5", "Klasická (3.Jc3 Jf6)"],
+ ["Steinitz: 7...cxd4 8.Jxd4 Sc5", ["365Chess", "https://www.365chess.com/opening.php?m=19&n=16642&ms=e4.e6.d4.d5.Nc3.Nf6.e5.Nfd7.f4.c5.Nf3.Nc6.Be3.cxd4.Nxd4.Bc5.Qd2.a6"], "e4 e6 d4 d5 Nc3 Nf6 e5 Nfd7 f4 c5 Nf3 Nc6 Be3 cxd4 Nxd4 Bc5 Qd2 a6", "Klasická (3.Jc3 Jf6)"],
+ ["4.Sg5: 7...0-0", ["365Chess", "https://www.365chess.com/opening.php?m=21&n=28787&ms=e4.e6.d4.d5.Nc3.Nf6.Bg5.Be7.e5.Nfd7.Bxe7.Qxe7.f4.O-O.Nf3.c5.Qd2.Nc6.dxc5.f6"], "e4 e6 d4 d5 Nc3 Nf6 Bg5 Be7 e5 Nfd7 Bxe7 Qxe7 f4 O-O Nf3 c5 Qd2 Nc6 dxc5 f6", "Klasická (3.Jc3 Jf6)"],
+ ["4.Sg5: 7...a6", ["365Chess", "https://www.365chess.com/opening.php?m=22&n=76666&ms=e4.e6.d4.d5.Nc3.Nf6.Bg5.Be7.e5.Nfd7.Bxe7.Qxe7.f4.a6.Nf3.c5.Qd2.Nc6.dxc5.Nxc5.O-O-O"], "e4 e6 d4 d5 Nc3 Nf6 Bg5 Be7 e5 Nfd7 Bxe7 Qxe7 f4 a6 Nf3 c5 Qd2 Nc6 dxc5 Nxc5 O-O-O", "Klasická (3.Jc3 Jf6)"],
+ ["3...c5 4.exd5 exd5", ["Wikipedia", "https://en.wikipedia.org/wiki/French_Defence"], "e4 e6 d4 d5 Nd2 c5 exd5 exd5 Ngf3 Nc6 Bb5 Bd6 O-O Ne7 dxc5 Bxc5 Nb3 Bb6", "Tarrasch (3.Jd2)"],
+ ["3...c5 4.Jgf3 cxd4 5.exd5 Dxd5", ["365Chess", "https://www.365chess.com/opening.php?m=28&n=1067428&ms=e4.e6.d4.d5.Nd2.c5.Ngf3.cxd4.exd5.Qxd5.Bc4.Qd6.Qe2.Nf6.Nb3.Nc6.Bg5.Qb4.Bd2.Qb6.O-O-O.Be7.Bg5.h6.Bh4.O-O.Nbxd4"], "e4 e6 d4 d5 Nd2 c5 Ngf3 cxd4 exd5 Qxd5 Bc4 Qd6 Qe2 Nf6 Nb3 Nc6 Bg5 Qb4+ Bd2 Qb6 O-O-O Be7 Bg5 h6 Bh4 O-O Nbxd4", "Tarrasch (3.Jd2)"],
+ ["Zatvorený: 11...Dc7", ["365Chess", "https://www.365chess.com/opening.php?m=27&n=49845&ms=e4.e6.d4.d5.Nd2.Nf6.e5.Nfd7.Bd3.c5.c3.Nc6.Ne2.cxd4.cxd4.f6.exf6.Nxf6.Nf3.Bd6.O-O.Qc7.Bg5.O-O.Rc1.h6"], "e4 e6 d4 d5 Nd2 Nf6 e5 Nfd7 Bd3 c5 c3 Nc6 Ne2 cxd4 cxd4 f6 exf6 Nxf6 Nf3 Bd6 O-O Qc7 Bg5 O-O Rc1 h6", "Tarrasch (3.Jd2)"],
+ ["Zatvorený: 12.Sf4", ["365Chess", "https://www.365chess.com/opening.php?m=26&n=3607&ms=e4.e6.d4.d5.Nd2.Nf6.e5.Nfd7.Bd3.c5.c3.Nc6.Ne2.cxd4.cxd4.f6.exf6.Nxf6.Nf3.Bd6.O-O.O-O.Bf4.Bxf4.Nxf4"], "e4 e6 d4 d5 Nd2 Nf6 e5 Nfd7 Bd3 c5 c3 Nc6 Ne2 cxd4 cxd4 f6 exf6 Nxf6 Nf3 Bd6 O-O O-O Bf4 Bxf4 Nxf4", "Tarrasch (3.Jd2)"],
+ ["Zatvorený: ostré 9.Jf4", ["365Chess", "https://www.365chess.com/opening.php?m=27&n=3748194&ms=e4.e6.d4.d5.Nd2.Nf6.e5.Nfd7.Bd3.c5.c3.Nc6.Ne2.cxd4.cxd4.f6.Nf4.Nxd4.Qh5.Ke7.exf6.Nxf6.Ng6.hxg6.Qxh8.Kf7"], "e4 e6 d4 d5 Nd2 Nf6 e5 Nfd7 Bd3 c5 c3 Nc6 Ne2 cxd4 cxd4 f6 Nf4 Nxd4 Qh5+ Ke7 exf6+ Nxf6 Ng6+ hxg6 Qxh8 Kf7", "Tarrasch (3.Jd2)"],
+ ["Zatvorený: 7.Jgf3 Db6", ["365Chess", "https://www.365chess.com/opening.php?m=21&n=8598&ms=e4.e6.d4.d5.Nd2.Nf6.e5.Nfd7.Bd3.c5.c3.Nc6.Ngf3.Qb6.O-O.cxd4.cxd4.Nxd4.Nxd4.Qxd4"], "e4 e6 d4 d5 Nd2 Nf6 e5 Nfd7 Bd3 c5 c3 Nc6 Ngf3 Qb6 O-O cxd4 cxd4 Nxd4 Nxd4 Qxd4", "Tarrasch (3.Jd2)"],
+ ["Milner-Barryho gambit", ["365Chess", "https://www.365chess.com/opening.php?m=25&n=4564&ms=e4.e6.d4.d5.e5.c5.c3.Nc6.Nf3.Qb6.Bd3.cxd4.cxd4.Bd7.O-O.Nxd4.Nxd4.Qxd4.Nc3.a6.Qe2.Ne7.Kh1.Nc6"], "e4 e6 d4 d5 e5 c5 c3 Nc6 Nf3 Qb6 Bd3 cxd4 cxd4 Bd7 O-O Nxd4 Nxd4 Qxd4 Nc3 a6 Qe2 Ne7 Kh1 Nc6", "Postupový (3.e5)"],
+ ["6.a3 c4", ["365Chess", "https://www.365chess.com/opening.php?m=18&n=84317&ms=e4.e6.d4.d5.e5.c5.c3.Nc6.Nf3.Qb6.a3.c4.Nbd2.Bd7.b3.cxb3.Nxb3"], "e4 e6 d4 d5 e5 c5 c3 Nc6 Nf3 Qb6 a3 c4 Nbd2 Bd7 b3 cxb3 Nxb3", "Postupový (3.e5)"],
+ ["6.a3 Sd7", ["365Chess", "https://www.365chess.com/opening.php?m=23&n=3261167&ms=e4.e6.d4.d5.e5.c5.c3.Nc6.Nf3.Qb6.a3.Bd7.b4.cxd4.cxd4.Rc8.Bb2.Na5.Nbd2.Nc4.Nxc4.dxc4"], "e4 e6 d4 d5 e5 c5 c3 Nc6 Nf3 Qb6 a3 Bd7 b4 cxd4 cxd4 Rc8 Bb2 Na5 Nbd2 Nc4 Nxc4 dxc4", "Postupový (3.e5)"],
+ ["5.Sb5", ["365Chess", "https://www.365chess.com/opening.php?m=19&n=1034216&ms=e4.e6.d4.d5.e5.c5.c3.Nc6.Bb5.Bd7.Bxc6.Bxc6.Nf3.Qb6.O-O.Ne7.Nbd2.Nf5"], "e4 e6 d4 d5 e5 c5 c3 Nc6 Bb5 Bd7 Bxc6 Bxc6 Nf3 Qb6 O-O Ne7 Nbd2 Nf5", "Postupový (3.e5)"],
+ ["4.Sd3 Jc6: opačné rošády", ["365Chess", "https://www.365chess.com/opening.php?m=22&n=156205&ms=e4.e6.d4.d5.exd5.exd5.Bd3.Nc6.c3.Bd6.Nf3.Bg4.O-O.Nge7.Re1.Qd7.Nbd2.O-O-O.b4.Ng6.b5"], "e4 e6 d4 d5 exd5 exd5 Bd3 Nc6 c3 Bd6 Nf3 Bg4 O-O Nge7 Re1 Qd7 Nbd2 O-O-O b4 Ng6 b5", "Výmenný (3.exd5)"],
+ ["4.Jf3 Sg4", ["365Chess", "https://www.365chess.com/opening.php?m=20&n=51378&ms=e4.e6.d4.d5.exd5.exd5.Nf3.Bg4.h3.Bh5.Qe2.Qe7.Be3.Nc6.Nc3.O-O-O.g4.Bg6.O-O-O"], "e4 e6 d4 d5 exd5 exd5 Nf3 Bg4 h3 Bh5 Qe2+ Qe7 Be3 Nc6 Nc3 O-O-O g4 Bg6 O-O-O", "Výmenný (3.exd5)"],
+ ["7.Sg5", ["365Chess", "https://www.365chess.com/opening.php?m=18&n=101379&ms=e4.e6.d4.d5.Nc3.dxe4.Nxe4.Nd7.Nf3.Ngf6.Nxf6.Nxf6.Bg5.h6.Be3.Nd5.Bd2"], "e4 e6 d4 d5 Nc3 dxe4 Nxe4 Nd7 Nf3 Ngf6 Nxf6+ Nxf6 Bg5 h6 Be3 Nd5 Bd2", "Rubinstein (3...dxe4)"],
+ ["Pasca pre čierneho: 8...Jf6?", ["365Chess", "https://www.365chess.com/opening.php?m=20&n=108647&ms=e4.e6.d4.d5.Nc3.dxe4.Nxe4.Nd7.Nf3.Ngf6.Bd3.Be7.Qe2.Nxe4.Bxe4.Nf6.Bxb7.Bxb7.Qb5"], "e4 e6 d4 d5 Nc3 dxe4 Nxe4 Nd7 Nf3 Ngf6 Bd3 Be7 Qe2 Nxe4 Bxe4 Nf6 Bxb7 Bxb7 Qb5+", "Rubinstein (3...dxe4)"],
+ ["6.Jxf6+ a 7...c5", "F", "e4 e6 d4 d5 Nc3 dxe4 Nxe4 Nd7 Nf3 Ngf6 Nxf6+ Nxf6 Bd3 c5", "Rubinstein (3...dxe4)"]
+]],
+['Sicílska obrana',[
+ ['Najdorfov variant','N','e4 c5 Nf3 d6 d4 cxd4 Nxd4 Nf6 Nc3 a6 Bg5 e6 f4 Be7 Qf3 Qc7 O-O-O Nbd7 g4 b5 Bxf6 Nxf6 g5 Nd7 f5 Nc5 f6 gxf6 gxf6 Bf8'],
+ ['Dračí variant: juhoslovanský útok','DW','e4 c5 Nf3 d6 d4 cxd4 Nxd4 Nf6 Nc3 g6 Be3 Bg7 f3 O-O Qd2 Nc6 Bc4 Bd7 O-O-O Rc8 Bb3 Ne5 h4 h5 Bg5 Rc5 g4 hxg4 f4 Nc4'],
+ ['Svešnikovov variant','SW','e4 c5 Nf3 Nc6 d4 cxd4 Nxd4 Nf6 Nc3 e5 Ndb5 d6 Bg5 a6 Na3 b5 Nd5 Be7 Bxf6 Bxf6 c3'],
+ ['Tajmanovov variant','M','e4 c5 Nf3 Nc6 d4 cxd4 Nxd4 e6 Nc3 Qc7 Be2 a6 O-O Nf6 Be3 Be7 f4 d6 Kh1 O-O Qe1 Nxd4 Bxd4 b5 a3 Bb7 Qg3 Rad8 Rae1'],
+ ['Klasický variant','S','e4 c5 Nf3 d6 d4 cxd4 Nxd4 Nf6 Nc3 Nc6 Bg5 e6 Qd2 a6 O-O-O Bd7 f4 b5 Bxf6 gxf6'],
+ ['Alapinov variant','A','e4 c5 c3 Nf6 e5 Nd5 d4 cxd4 Nf3 Nc6 cxd4 d6 Bc4 Nb6 Bb5 d5']
+]],
+['Dámsky gambit',[
+ ["Ortodoxná: Capablancov manéver", "O", "d4 d5 c4 e6 Nc3 Nf6 Bg5 Be7 e3 O-O Nf3 Nbd7 Rc1 c6 Bd3 dxc4 Bxc4 Nd5 Bxe7 Qxe7 O-O Nxc3 Rxc3 e5", "Odmietnutý: ortodoxná a Tartakower"],
+ ["Tartakower: 8.cxd5 Jxd5", ["365Chess", "https://www.365chess.com/opening.php?m=26&n=3658942&ms=d4.d5.c4.e6.Nc3.Nf6.Bg5.Be7.e3.O-O.Nf3.h6.Bh4.b6.cxd5.Nxd5.Bxe7.Qxe7.Nxd5.exd5.Rc1.Be6.Qa4.c5.Qa3"], "d4 d5 c4 e6 Nc3 Nf6 Bg5 Be7 e3 O-O Nf3 h6 Bh4 b6 cxd5 Nxd5 Bxe7 Qxe7 Nxd5 exd5 Rc1 Be6 Qa4 c5 Qa3", "Odmietnutý: ortodoxná a Tartakower"],
+ ["Tartakower: 8.Sd3", ["365Chess", "https://www.365chess.com/opening.php?m=18&n=14288&ms=d4.Nf6.c4.e6.Nf3.d5.Nc3.Be7.Bg5.O-O.e3.h6.Bh4.b6.Bd3.dxc4.Bxc4"], "d4 Nf6 c4 e6 Nf3 d5 Nc3 Be7 Bg5 O-O e3 h6 Bh4 b6 Bd3 dxc4 Bxc4", "Odmietnutý: ortodoxná a Tartakower"],
+ ["6.Sxf6", ["365Chess", "https://www.365chess.com/opening.php?gsp=1&gpgn=1.+d4+Nf6+2.+c4+e6+3.+Nf3+d5+4.+Nc3+Be7+5.+Bg5+h6+6.+Bxf6+Bxf6+7.+e3+O-O+8.+Qd2+Nc6"], "d4 Nf6 c4 e6 Nf3 d5 Nc3 Be7 Bg5 h6 Bxf6 Bxf6 e3 O-O Qd2 Nc6", "Odmietnutý: ortodoxná a Tartakower"],
+ ["7.Jd2", ["365Chess", "https://www.365chess.com/opening.php?m=18&n=37085&ms=d4.Nf6.c4.e6.Nf3.d5.Nc3.c6.Bg5.Nbd7.e3.Qa5.Nd2.Bb4.Qc2.Ne4.Ndxe4"], "d4 Nf6 c4 e6 Nf3 d5 Nc3 c6 Bg5 Nbd7 e3 Qa5 Nd2 Bb4 Qc2 Ne4 Ndxe4", "Odmietnutý: Cambridge Springs"],
+ ["7.a3", ["365Chess", "https://www.365chess.com/opening.php?gsp=1&gpgn=1.+d4+Nf6+2.+c4+e6+3.+Nf3+d5+4.+Nc3+c6+5.+Bg5+Nbd7+6.+e3+Qa5+7.+a3+Ne4+8.+Qc2"], "d4 Nf6 c4 e6 Nf3 d5 Nc3 c6 Bg5 Nbd7 e3 Qa5 a3 Ne4 Qc2", "Odmietnutý: Cambridge Springs"],
+ ["11.h3: plán s Je5", "X", "d4 Nf6 c4 e6 Nc3 d5 cxd5 exd5 Bg5 Be7 e3 c6 Bd3 Nbd7 Qc2 O-O Nf3 Re8 O-O Nf8 h3 g6 Ne5 Ne6", "Výmenný variant"],
+ ["11.Vae1", ["365Chess", "https://www.365chess.com/opening.php?gsp=1&gpgn=1.+d4+Nf6+2.+c4+e6+3.+Nc3+d5+4.+cxd5+exd5+5.+Bg5+Be7+6.+e3+c6+7.+Bd3+Nbd7+8.+Qc2+O-O+9.+Nf3+Re8+10.+O-O+Nf8+11.+Rae1+Ng6"], "d4 Nf6 c4 e6 Nc3 d5 cxd5 exd5 Bg5 Be7 e3 c6 Bd3 Nbd7 Qc2 O-O Nf3 Re8 O-O Nf8 Rae1 Ng6", "Výmenný variant"],
+ ["4...Jxd5 a 5.e4", ["365Chess", "https://www.365chess.com/opening.php?m=18&n=311280&ms=d4.d5.c4.e6.Nc3.Nf6.cxd5.Nxd5.e4.Nxc3.bxc3.c5.Nf3.Nd7.Bd3.Be7.O-O"], "d4 d5 c4 e6 Nc3 Nf6 cxd5 Nxd5 e4 Nxc3 bxc3 c5 Nf3 Nd7 Bd3 Be7 O-O", "Výmenný variant"],
+ ["Holandský: 8...Jbd7", ["365Chess", "https://www.365chess.com/opening.php?m=19&n=10708&ms=d4.d5.c4.c6.Nf3.Nf6.Nc3.dxc4.a4.Bf5.e3.e6.Bxc4.Bb4.O-O.Nbd7.Qe2.Bg6"], "d4 d5 c4 c6 Nf3 Nf6 Nc3 dxc4 a4 Bf5 e3 e6 Bxc4 Bb4 O-O Nbd7 Qe2 Bg6", "Slovanská obrana"],
+ ["Holandský: Sämischov variant", ["365Chess", "https://www.365chess.com/eco/D17-D19_Queen's_Gambit_Declined_Slav_Czech_defence"], "d4 d5 c4 c6 Nf3 Nf6 Nc3 dxc4 a4 Bf5 e3 e6 Bxc4 Bb4 O-O O-O Qe2 Ne4 g4", "Slovanská obrana"],
+ ["Výmenný: 8.Db3", ["365Chess", "https://www.365chess.com/opening.php?m=19&n=50308&ms=d4.d5.c4.c6.cxd5.cxd5.Nc3.Nf6.Nf3.Nc6.Bf4.Bf5.e3.e6.Qb3.Qb6.Qxb6.axb6"], "d4 d5 c4 c6 cxd5 cxd5 Nc3 Nf6 Nf3 Nc6 Bf4 Bf5 e3 e6 Qb3 Qb6 Qxb6 axb6", "Slovanská obrana"],
+ ["Výmenný: 8.Sd3", ["365Chess", "https://www.365chess.com/opening.php?m=18&n=5593&ms=d4.d5.c4.c6.Nc3.Nf6.cxd5.cxd5.Nf3.Nc6.Bf4.Bf5.e3.e6.Bd3.Bxd3.Qxd3"], "d4 d5 c4 c6 Nc3 Nf6 cxd5 cxd5 Nf3 Nc6 Bf4 Bf5 e3 e6 Bd3 Bxd3 Qxd3", "Slovanská obrana"],
+ ["3...dxc4 4.e3 b5", ["365Chess", "https://www.365chess.com/opening.php?gsp=1&gpgn=1.+d4+d5+2.+c4+c6+3.+Nf3+dxc4+4.+e3+b5+5.+a4+e6+6.+axb5+cxb5+7.+b3+Bb4"], "d4 d5 c4 c6 Nf3 dxc4 e3 b5 a4 e6 axb5 cxb5 b3 Bb4+", "Slovanská obrana"],
+ ["Meranský variant", "P", "d4 d5 c4 e6 Nc3 Nf6 Nf3 c6 e3 Nbd7 Bd3 dxc4 Bxc4 b5 Bd3 a6 e4 c5 e5 cxd4 Nxb5 Nxe5 Nxe5 axb5 O-O Qd5 Qe2 Ba6 Bg5", "Poloslovanská obrana"],
+ ["5.Sg5 h6 6.Sh4 dxc4", ["365Chess", "https://www.365chess.com/opening.php?m=22&n=58713&ms=d4.d5.c4.c6.Nf3.Nf6.Nc3.e6.Bg5.h6.Bh4.dxc4.e4.g5.Bg3.b5.Be2.Bb7.Ne5.Nbd7.O-O"], "d4 d5 c4 c6 Nf3 Nf6 Nc3 e6 Bg5 h6 Bh4 dxc4 e4 g5 Bg3 b5 Be2 Bb7 Ne5 Nbd7 O-O", "Poloslovanská obrana"],
+ ["Botvinnikov systém: 7.a4", ["365Chess", "https://www.365chess.com/opening.php?m=19&n=33836&ms=d4.Nf6.c4.e6.Nf3.d5.Nc3.c6.Bg5.dxc4.e4.b5.a4.Qb6.Bxf6.gxf6.Be2.Bb7"], "d4 Nf6 c4 e6 Nf3 d5 Nc3 c6 Bg5 dxc4 e4 b5 a4 Qb6 Bxf6 gxf6 Be2 Bb7", "Poloslovanská obrana"],
+ ["Smyslovov variant", "Q", "d4 d5 c4 dxc4 Nf3 Nf6 e3 e6 Bxc4 c5 O-O a6 Qe2 b5 Bb3 Bb7 Rd1 Nbd7 Nc3 Bd6", "Prijatý dámsky gambit"],
+ ["Klasický: 7.Sb3 b5 8.a4", ["365Chess", "https://www.365chess.com/opening.php?m=24&n=51782&ms=d4.Nf6.Nf3.d5.c4.dxc4.e3.e6.Bxc4.c5.O-O.a6.Bb3.b5.a4.b4.Nbd2.Bb7.e4.cxd4.e5.Nfd7.Nc4"], "d4 Nf6 Nf3 d5 c4 dxc4 e3 e6 Bxc4 c5 O-O a6 Bb3 b5 a4 b4 Nbd2 Bb7 e4 cxd4 e5 Nfd7 Nc4", "Prijatý dámsky gambit"],
+ ["3.e4 Jf6", ["365Chess", "https://www.365chess.com/opening.php?m=19&n=116526&ms=d4.d5.c4.dxc4.e4.Nf6.e5.Nd5.Bxc4.Nb6.Bb3.Nc6.Ne2.Bf5.Nbc3.e6.a3.Qd7"], "d4 d5 c4 dxc4 e4 Nf6 e5 Nd5 Bxc4 Nb6 Bb3 Nc6 Ne2 Bf5 Nbc3 e6 a3 Qd7", "Prijatý dámsky gambit"],
+ ["3.e4 Jc6", ["365Chess", "https://www.365chess.com/opening.php?gsp=1&gpgn=1.+d4+d5+2.+c4+dxc4+3.+e4+Nc6+4.+Nf3+Bg4+5.+d5+Ne5+6.+Bf4+Ng6+7.+Be3+e5+8.+Bxc4+Nf6"], "d4 d5 c4 dxc4 e4 Nc6 Nf3 Bg4 d5 Ne5 Bf4 Ng6 Be3 e5 Bxc4 Nf6", "Prijatý dámsky gambit"],
+ ["Pasca pre čierneho: 3.e4 b5", ["Wikipedia", "https://en.wikipedia.org/wiki/Queen%27s_Gambit_Accepted"], "d4 d5 c4 dxc4 e4 b5 a4 c6 axb5 cxb5 Nc3 Qb6 Nd5 Qb7 Bf4 e5 Bxe5 Nd7 Bf4 Ngf6 Nc7+ Kd8 Nxa8", "Prijatý dámsky gambit"],
+ ["9.Sg5 cxd4", ["365Chess", "https://www.365chess.com/opening.php?m=22&n=7661&ms=d4.d5.c4.e6.Nc3.c5.cxd5.exd5.Nf3.Nc6.g3.Nf6.Bg2.Be7.O-O.O-O.Bg5.cxd4.Nxd4.h6.Be3"], "d4 d5 c4 e6 Nc3 c5 cxd5 exd5 Nf3 Nc6 g3 Nf6 Bg2 Be7 O-O O-O Bg5 cxd4 Nxd4 h6 Be3", "Tarraschova obrana"],
+ ["6.Sg5", ["365Chess", "https://www.365chess.com/opening.php?gsp=1&gpgn=1.+d4+d5+2.+c4+e6+3.+Nc3+c5+4.+cxd5+exd5+5.+Nf3+Nf6+6.+Bg5+Be6+7.+e3+Nc6"], "d4 d5 c4 e6 Nc3 c5 cxd5 exd5 Nf3 Nf6 Bg5 Be6 e3 Nc6", "Tarraschova obrana"]
+]]
+];
+const W='https://en.wikipedia.org/wiki/',C='https://www.365chess.com/',E365=C+'eco/';
+const SOURCES={
+W:[['Wikipedia',W+'Giuoco_Piano']],E:[['365Chess',E365+'C52_Evans_gambit']],T:[['365Chess',E365+'C55-C59_Two_knights_defence']],
+C:[['Chess.com','https://www.chess.com/openings/Italian-Game-Two-Knights-Defense']],
+F:[['365Chess',C+'chess-openings/French-Defense']],FW:[['Wikipedia',W+'French_Defence']],
+N:[['365Chess',C+'opening.php?m=31&n=13184&ms=e4.c5.Nf3.d6.d4.cxd4.Nxd4.Nf6.Nc3.a6.Bg5.e6.f4.Be7.Qf3.Qc7.O-O-O.Nbd7.g4.b5.Bxf6.Nxf6.g5.Nd7.f5.Nc5.f6.gxf6.gxf6.Bf8']],DW:[['Wikipedia',W+'Sicilian_Defence,_Dragon_Variation']],
+SW:[['Wikipedia',W+'Sicilian_Defence,_Sveshnikov_Variation']],M:[['365Chess',C+'opening.php?m=30&n=102207&ms=e4.c5.Nf3.Nc6.d4.cxd4.Nxd4.e6.Nc3.Qc7.Be2.a6.O-O.Nf6.Be3.Be7.f4.d6.Kh1.O-O.Qe1.Nxd4.Bxd4.b5.a3.Bb7.Qg3.Rad8.Rae1&ns=3.3.4.37.45.47.46.229.336.1764.1697.349.374.377.375.378.384.387.5633.5734.5851.5867.5852.5868.5880.5865.5881.105998.102207']],S:[['365Chess',C+'chess-openings/Sicilian-Defense']],A:[['365Chess',C+'opening.php?gsp=1&gpgn=1.+e4+c5+2.+c3+Nf6+3.+e5+Nd5+4.+d4+cxd4+5.+Nf3+Nc6+6.+cxd4+d6+7.+Bc4+Nb6+8.+Bb5+d5']],
+O:[['365Chess',E365+"D68_Queen's_Gambit_Declined_Orthodox_defence_classical_variation"]],X:[['365Chess',C+'opening.php?gsp=1&gpgn=1.+d4+Nf6+2.+c4+e6+3.+Nc3+d5+4.+cxd5+exd5+5.+Bg5+Be7+6.+e3+c6+7.+Bd3+Nbd7+8.+Qc2+O-O+9.+Nf3+Re8+10.+O-O+Nf8+11.+h3+g6+12.+Ne5+Ne6']],L:[['Wikipedia',W+'Slav_Defense']],
+P:[['365Chess',E365+"D43-D49_Queen's_Gambit_Declined_semi-Slav"]],Q:[['365Chess',E365+"D29_Queen's_Gambit_Accepted_classical_Smyslov_variation"]],R:[['Wikipedia',W+'Tarrasch_Defense']]
+};
+const LIMIT=30; // 15 ťahov bieleho aj čierneho
+const NAMES_EN={
+'Talianska hra':'Italian Game','Francúzska obrana':'French Defence','Sicílska obrana':'Sicilian Defence','Dámsky gambit':"Queen's Gambit",
+'Giuoco Pianissimo':'Giuoco Pianissimo','Giuoco Piano: Møllerov útok':'Giuoco Piano: Møller Attack','Evansov gambit: Laskerova obrana':'Evans Gambit: Lasker Defence','Dva jazdci: Knorreho variant':'Two Knights: Knorre Variation','Dva jazdci: Max Langeho útok':'Two Knights: Max Lange Attack','Dva jazdci: moderné 4.d3':'Two Knights: Modern 4.d3',
+'Winawerov variant':'Winawer Variation','Klasický variant':'Classical Variation','Tarraschov variant':'Tarrasch Variation','Zatvorený (postupový) variant':'Advance Variation','Výmenný variant':'Exchange Variation','Rubinsteinov variant':'Rubinstein Variation',
+'Najdorfov variant':'Najdorf Variation','Dračí variant: juhoslovanský útok':'Dragon: Yugoslav Attack','Svešnikovov variant':'Sveshnikov Variation','Tajmanovov variant':'Taimanov Variation','Alapinov variant':'Alapin Variation',
+'Odmietnutý: ortodoxná obrana':'Declined: Orthodox Defence','Odmietnutý: výmenný variant':'Declined: Exchange Variation','Slovanská obrana: holandský variant':'Slav Defence: Dutch Variation','Poloslovanská: meranský variant':'Semi-Slav: Meran Variation','Prijatý: Smyslovov variant':'Accepted: Smyslov Variation','Tarraschova obrana':'Tarrasch Defence'
+};
+Object.assign(NAMES_EN,{"Winawer (3.Jc3 Sb4)": "Winawer (3.Nc3 Bb4)", "7.Dg4 0-0: hlavná línia": "7.Qg4 O-O: main line", "7.Dg4 0-0 8.Sd3 f5": "7.Qg4 O-O 8.Bd3 f5", "Otrávený pešiak": "Poisoned Pawn", "Pozičný 7.Jf3": "Positional 7.Nf3", "6...Dc7": "6...Qc7", "Klasická (3.Jc3 Jf6)": "Classical (3.Nc3 Nf6)", "Steinitz: 7...Db6": "Steinitz: 7...Qb6", "Steinitz: 7...a6": "Steinitz: 7...a6", "Steinitz: 7...cxd4 8.Jxd4 Sc5": "Steinitz: 7...cxd4 8.Nxd4 Bc5", "4.Sg5: 7...0-0": "4.Bg5: 7...O-O", "4.Sg5: 7...a6": "4.Bg5: 7...a6", "Tarrasch (3.Jd2)": "Tarrasch (3.Nd2)", "3...c5 4.exd5 exd5": "3...c5 4.exd5 exd5", "3...c5 4.Jgf3 cxd4 5.exd5 Dxd5": "3...c5 4.Ngf3 cxd4 5.exd5 Qxd5", "Zatvorený: 11...Dc7": "Closed: 11...Qc7", "Zatvorený: 12.Sf4": "Closed: 12.Bf4", "Zatvorený: ostré 9.Jf4": "Closed: sharp 9.Nf4", "Zatvorený: 7.Jgf3 Db6": "Closed: 7.Ngf3 Qb6", "Postupový (3.e5)": "Advance (3.e5)", "Milner-Barryho gambit": "Milner-Barry Gambit", "6.a3 c4": "6.a3 c4", "6.a3 Sd7": "6.a3 Bd7", "5.Sb5": "5.Bb5", "Výmenný (3.exd5)": "Exchange (3.exd5)", "4.Sd3 Jc6: opačné rošády": "4.Bd3 Nc6: opposite castling", "4.Jf3 Sg4": "4.Nf3 Bg4", "Rubinstein (3...dxe4)": "Rubinstein (3...dxe4)", "7.Sg5": "7.Bg5", "Pasca pre čierneho: 8...Jf6?": "Trap for Black: 8...Nf6?", "6.Jxf6+ a 7...c5": "6.Nxf6+ and 7...c5"});
+Object.assign(NAMES_EN,{"Odmietnutý: ortodoxná a Tartakower": "Declined: Orthodox and Tartakower", "Ortodoxná: Capablancov manéver": "Orthodox: Capablanca manoeuvre", "Tartakower: 8.cxd5 Jxd5": "Tartakower: 8.cxd5 Nxd5", "Tartakower: 8.Sd3": "Tartakower: 8.Bd3", "6.Sxf6": "6.Bxf6", "Odmietnutý: Cambridge Springs": "Declined: Cambridge Springs", "7.Jd2": "7.Nd2", "7.a3": "7.a3", "Výmenný variant": "Exchange Variation", "11.h3: plán s Je5": "11.h3 with Ne5", "11.Vae1": "11.Rae1", "4...Jxd5 a 5.e4": "4...Nxd5 and 5.e4", "Slovanská obrana": "Slav Defence", "Holandský: 8...Jbd7": "Dutch: 8...Nbd7", "Holandský: Sämischov variant": "Dutch: Saemisch Variation", "Výmenný: 8.Db3": "Exchange: 8.Qb3", "Výmenný: 8.Sd3": "Exchange: 8.Bd3", "3...dxc4 4.e3 b5": "3...dxc4 4.e3 b5", "Poloslovanská obrana": "Semi-Slav Defence", "Meranský variant": "Meran Variation", "5.Sg5 h6 6.Sh4 dxc4": "5.Bg5 h6 6.Bh4 dxc4", "Botvinnikov systém: 7.a4": "Botvinnik System: 7.a4", "Prijatý dámsky gambit": "Queen's Gambit Accepted", "Smyslovov variant": "Smyslov Variation", "Klasický: 7.Sb3 b5 8.a4": "Classical: 7.Bb3 b5 8.a4", "3.e4 Jf6": "3.e4 Nf6", "3.e4 Jc6": "3.e4 Nc6", "Pasca pre čierneho: 3.e4 b5": "Trap for Black: 3.e4 b5", "Tarraschova obrana": "Tarrasch Defence", "9.Sg5 cxd4": "9.Bg5 cxd4", "6.Sg5": "6.Bg5"});
+const TEXT={
+sk:{title:'Šachové otvorenia',opening:'Otvorenie',free:'Voľná hra',moves:'Zápis ťahov',empty:'Potiahni figúrkou alebo klikni na ňu.',start:'Na začiatok',prev:'Ťah späť',next:'Ďalší ťah',end:'Na koniec',flip:'⇅ Otočiť šachovnicu',analyze:'Analyzovať na Chess.com ↗',copy:'Kopírovať PGN',copied:'Skopírované',board:'Šachovnica',pgn:'Zápis partie vo formáte PGN',lang:'Jazyk',
+  white:'biely',black:'čierny',wp:'biela figúrka',bp:'čierna figúrka',pieces:{P:'pešiak',N:'jazdec',B:'strelec',R:'veža',Q:'dáma',K:'kráľ'},
+  mate:w=>`Mat. Vyhral ${w}.`,stale:'Pat. Remíza.',limit:'Dosiahnutý limit 15 ťahov.',turn:(n,w,c)=>`Ťah ${n} z 15. Na ťahu je ${w}${c?', dostal šach':''}.`,
+  theory:n=>`Teória po ${n}. ťah.`,
+  study:'Štúdium',settings:'Nastavenia',close:'Zavrieť',pieces_:'Figúrky',setNames:{original:'Pôvodné',round:'Zaoblené',angular:'Hranaté',wood:'Drevené',duo:'Dvojtónové'},anim:'Animácia:',arcade:'Automat',smooth:'Plynulá',none:'Žiadna',boardColor:'Doska:',blue:'Modrá',brown:'Hnedá',training:'🎯 Tréning',playAs:'Hrám za:',asWhite:'Biely',asBlack:'Čierny',pick:'Vyber si variant, ktorý chceš trénovať.',
+  yours:'Si na ťahu. Zahraj ťah podľa teórie.',good:'Správne! Pokračuj.',theirs:'Súper ťahá…',wrong:'Nesprávne, skús to znova.',fails:n=>`Pokus ${n} na tento ťah nevyšiel.`,
+  hintLabel:'Nápoveda',arrowText:'Šípka ukazuje správny ťah. Zahraj ho a skús si zapamätať, prečo.',finished:n=>n?`Variant dokončený. Chybných ťahov: ${n}.`:'Výborne! Variant bez jedinej chyby.',again:'Skúsiť znova',nextVar:'Ďalší variant',moveNo:(a,b)=>`Ťah ${a} z ${b}`,
+  hints:{recapture:'Súper práve niečo zobral. Ako si to vezmeš späť a čo tým zmeníš v pešiakovej štruktúre?',castle:'Stojí tvoj kráľ bezpečne? A ktorá veža by sa chcela dostať do hry?',threat:'Súper na niečo útočí. Skôr než budeš pokračovať v pláne, pozri, čo je v ohrození.',check:'Súperov kráľ sa dá vyrušiť. Aký to má zmysel práve teraz?',capture:'Niečo sa dá zobrať. Čo po výmene ostane na šachovnici a komu to pomôže?',attack:'Hľadaj ťah s tempom: taký, na ktorý musí súper reagovať.',develop:'Jedna ľahká figúra ešte spí. Z ktorého poľa bude najviac vplývať na centrum?',center:'Kto ovláda stred šachovnice? Pozri sa, ktorý pešiak oň môže bojovať.',flank:'Malý ťah pešiakom na krídle. Ktoré pole chceš získať alebo súperovi zakázať?',queen:'Dáma má lepšie miesto. Kde tlačí na slabinu a neprekáža vlastným figúram?',rook:'Veže patria na otvorené a polootvorené stĺpce.',king:'Kráľ potrebuje bezpečnejšie pole.',piece:'Jedna z tvojich rozvinutých figúr môže stáť lepšie. Ktorá robí najmenej?'},done:'Koniec variantu, môžeš hrať ďalej.',off:'Hráš mimo uloženého variantu.',source:'Zdroj'},
+en:{title:'Chess openings',opening:'Opening',free:'Free play',moves:'Moves',empty:'Drag a piece or click on it.',start:'Go to start',prev:'Previous move',next:'Next move',end:'Go to end',flip:'⇅ Flip board',analyze:'Analyze on Chess.com ↗',copy:'Copy PGN',copied:'Copied',board:'Chessboard',pgn:'Game in PGN format',lang:'Language',
+  white:'White',black:'Black',wp:'white',bp:'black',pieces:{P:'pawn',N:'knight',B:'bishop',R:'rook',Q:'queen',K:'king'},
+  mate:w=>`Checkmate. ${w} wins.`,stale:'Stalemate. Draw.',limit:'15-move limit reached.',turn:(n,w,c)=>`Move ${n} of 15. ${w} to move${c?', in check':''}.`,
+  theory:n=>`Theory up to move ${n}.`,
+  study:'Study',settings:'Settings',close:'Close',pieces_:'Pieces',setNames:{original:'Original',round:'Rounded',angular:'Angular',wood:'Wooden',duo:'Two-tone'},anim:'Animation:',arcade:'Arcade',smooth:'Smooth',none:'None',boardColor:'Board:',blue:'Blue',brown:'Brown',training:'🎯 Training',playAs:'I play:',asWhite:'White',asBlack:'Black',pick:'Pick a variation to train.',
+  yours:'Your turn. Play the theory move.',good:'Correct! Keep going.',theirs:'Opponent is moving…',wrong:'Not the move, try again.',fails:n=>`${n} misses on this move so far.`,
+  hintLabel:'Hint',arrowText:'The arrow shows the right move. Play it and try to remember why.',finished:n=>n?`Variation complete. Wrong moves: ${n}.`:'Excellent! Not a single mistake.',again:'Try again',nextVar:'Next variation',moveNo:(a,b)=>`Move ${a} of ${b}`,
+  hints:{recapture:'Your opponent just took something. How do you take back, and what does it do to the pawn structure?',castle:'Is your king safe? And which rook wants to join the game?',threat:'Something of yours is under attack. Deal with that before your own plan.',check:'The enemy king can be disturbed. What is the point of doing it now?',capture:'Something can be taken. What is left after the exchange, and whom does it help?',attack:'Look for a move with tempo, one your opponent has to answer.',develop:'A minor piece is still asleep. From which square does it influence the centre most?',center:'Who controls the middle of the board? See which pawn can fight for it.',flank:'A small pawn move on the wing. Which square do you want to gain or deny?',queen:'Your queen has a better post. Where does it press on a weakness without blocking your pieces?',rook:'Rooks belong on open and half-open files.',king:'The king needs a safer square.',piece:'One of your developed pieces could stand better. Which one is doing the least?'},done:'End of the line, you can play on.',off:'You have left the saved line.',source:'Source'}
+};
+let lang='sk';
+try{if(localStorage.getItem('lang')==='en')lang='en'}catch(e){}
+const T=()=>TEXT[lang],nm=n=>lang==='en'?NAMES_EN[n]||n:n;
+const $=id=>document.getElementById(id);
+const PIECESETS={"original":{"s":{"P":"<path d=\"M23 91C23 76 36 69 41 49H59C64 69 77 76 77 91Z\"/><circle cx=\"50\" cy=\"29\" r=\"15\"/><rect x=\"31\" y=\"42\" width=\"38\" height=\"10\" rx=\"5\"/>","R":"<path d=\"M25 15H38V23H44V15H56V23H62V15H75V34L67 42H33L25 34Z\"/><path d=\"M33 42H67L70 70H30Z\"/><path d=\"M25 70H75V80H25Z\"/><path d=\"M18 80H82V91H18Z\"/>","N":"<path d=\"M85 91H33C33 74 47 68 50 53C43 60 37 57 31 62C27 71 17 72 13 64C10 57 18 47 26 35C29 30 31 25 34 22L35 8L47 17C70 17 87 37 87 66Z\"/><circle cx=\"34\" cy=\"35\" r=\"2.8\" style=\"fill:#111\"/><path d=\"M17 60l5-4\" fill=\"none\"/>","B":"<path d=\"M12 85C24 80 40 85 43 70H57C60 85 76 80 88 85L84 93C72 89 58 95 50 85C42 95 28 89 16 93Z\"/><path d=\"M50 18C66 27 73 40 68 50C65 57 61 58 61 63H39C39 58 35 57 32 50C27 40 34 27 50 18Z\"/><rect x=\"34\" y=\"62\" width=\"32\" height=\"9\" rx=\"4\"/><circle cx=\"50\" cy=\"13\" r=\"7\"/><path d=\"M50 32V49M42 39H58\" fill=\"none\"/>","Q":"<path d=\"M28 66L15 30L33 52L31 20L45 50L50 15L55 50L69 20L67 52L85 30L72 66Z\"/><path d=\"M28 66Q50 58 72 66L69 78Q50 72 31 78Z\"/><path d=\"M31 78Q50 72 69 78L76 91Q50 84 24 91Z\"/><circle cx=\"14\" cy=\"27\" r=\"6\"/><circle cx=\"31\" cy=\"17\" r=\"6\"/><circle cx=\"50\" cy=\"12\" r=\"6\"/><circle cx=\"69\" cy=\"17\" r=\"6\"/><circle cx=\"86\" cy=\"27\" r=\"6\"/>","K":"<path d=\"M46 4H54V11H61V19H54V30H46V19H39V11H46Z\" style=\"fill:#111\"/><path d=\"M50 27C59 27 62 37 58 44C66 32 90 34 90 51C90 63 76 66 72 75H28C24 66 10 63 10 51C10 34 34 32 42 44C38 37 41 27 50 27Z\"/><path d=\"M28 73Q50 67 72 73L75 90Q50 96 25 90Z\"/><path d=\"M27 82Q50 76 73 82M50 45V70\" fill=\"none\"/>"},"w":["url(#gw)","#111",3],"b":["url(#gb)","#111",3]},"round":{"s":{"P":"<path d=\"M29 82C29 66 41 62 42 48H58C59 62 71 66 71 82Z\"/><circle cx=\"50\" cy=\"33\" r=\"17\"/><rect x=\"20\" y=\"78\" width=\"60\" height=\"14\" rx=\"7\"/>","R":"<rect x=\"24\" y=\"16\" width=\"14\" height=\"20\" rx=\"4\"/><rect x=\"43\" y=\"16\" width=\"14\" height=\"20\" rx=\"4\"/><rect x=\"62\" y=\"16\" width=\"14\" height=\"20\" rx=\"4\"/><path d=\"M33 40H67L71 80H29Z\"/><rect x=\"24\" y=\"29\" width=\"52\" height=\"16\" rx=\"7\"/><rect x=\"20\" y=\"78\" width=\"60\" height=\"14\" rx=\"7\"/>","N":"<path d=\"M78 80H33C33 66 47 62 50 51C43 56 36 54 30 60C20 67 9 57 16 46C22 36 28 30 33 23C34 13 39 7 45 10C49 12 50 15 51 18C73 18 85 37 82 59C81 69 78 72 78 80Z\"/><circle cx=\"37\" cy=\"33\" r=\"4\" style=\"fill:#111\"/><rect x=\"20\" y=\"78\" width=\"60\" height=\"14\" rx=\"7\"/>","B":"<path d=\"M37 80C40 74 42 68 42 62H58C58 68 60 74 63 80Z\"/><ellipse cx=\"50\" cy=\"40\" rx=\"20\" ry=\"24\"/><rect x=\"35\" y=\"59\" width=\"30\" height=\"10\" rx=\"5\"/><circle cx=\"50\" cy=\"13\" r=\"7\"/><path d=\"M59 27L46 43\" style=\"fill:none;stroke-width:6\"/><rect x=\"20\" y=\"78\" width=\"60\" height=\"14\" rx=\"7\"/>","Q":"<path d=\"M29 80L18 32Q33 50 35 25Q44 46 50 18Q56 46 65 25Q67 50 82 32L71 80Z\"/><circle cx=\"18\" cy=\"30\" r=\"6.5\"/><circle cx=\"35\" cy=\"22\" r=\"6.5\"/><circle cx=\"50\" cy=\"16\" r=\"6.5\"/><circle cx=\"65\" cy=\"22\" r=\"6.5\"/><circle cx=\"82\" cy=\"30\" r=\"6.5\"/><rect x=\"20\" y=\"78\" width=\"60\" height=\"14\" rx=\"7\"/>","K":"<rect x=\"45\" y=\"4\" width=\"10\" height=\"28\" rx=\"4\"/><rect x=\"37\" y=\"9\" width=\"26\" height=\"10\" rx=\"4\"/><path d=\"M30 80C13 62 13 35 33 33C43 32 48 38 50 43C52 38 57 32 67 33C87 35 87 62 70 80Z\"/><rect x=\"20\" y=\"78\" width=\"60\" height=\"14\" rx=\"7\"/>"},"w":["url(#gw)","#111",3],"b":["url(#gb)","#111",3]},"angular":{"s":{"P":"<path d=\"M41 43H59L70 80H30Z\"/><path d=\"M50 13L64 22V37L50 46L36 37V22Z\"/><path d=\"M25 80H75L81 92H19Z\"/>","R":"<path d=\"M33 40H67L71 80H29Z\"/><path d=\"M24 14H36V23H44V14H56V23H64V14H76V36L68 43H32L24 36Z\"/><path d=\"M25 80H75L81 92H19Z\"/>","N":"<path d=\"M76 80H32L37 63L50 50L33 58L17 59L12 48L34 24L35 7L48 17L69 20L83 39L82 64Z\"/><path d=\"M35 31L45 33L38 39Z\" style=\"fill:#111\"/><path d=\"M25 80H75L81 92H19Z\"/>","B":"<path d=\"M40 68H60L69 80H31Z\"/><path d=\"M50 13L69 36L60 62H40L31 36Z\"/><path d=\"M34 61H66L61 70H39Z\"/><path d=\"M50 3L57 10L50 17L43 10Z\"/><path d=\"M59 27L45 42\" style=\"fill:none;stroke-width:5\"/><path d=\"M25 80H75L81 92H19Z\"/>","Q":"<path d=\"M29 71L13 24L33 46L34 15L45 43L50 8L55 43L66 15L67 46L87 24L71 71Z\"/><path d=\"M29 70H71L75 80H25Z\"/><path d=\"M25 80H75L81 92H19Z\"/>","K":"<path d=\"M45 3H55V10H63V19H55V33H45V19H37V10H45Z\" style=\"fill:#111\"/><path d=\"M50 33L67 28L89 43L71 72H29L11 43L33 28Z\"/><path d=\"M29 71H71L75 80H25Z\"/><path d=\"M25 80H75L81 92H19Z\"/>"},"w":["url(#gw)","#111",3],"b":["url(#gb)","#111",3]},"wood":{"s":{"P":"<path d=\"M23 91C23 76 36 69 41 49H59C64 69 77 76 77 91Z\"/><circle cx=\"50\" cy=\"29\" r=\"15\"/><rect x=\"31\" y=\"42\" width=\"38\" height=\"10\" rx=\"5\"/>","R":"<path d=\"M25 15H38V23H44V15H56V23H62V15H75V34L67 42H33L25 34Z\"/><path d=\"M33 42H67L70 70H30Z\"/><path d=\"M25 70H75V80H25Z\"/><path d=\"M18 80H82V91H18Z\"/>","N":"<path d=\"M85 91H33C33 74 47 68 50 53C43 60 37 57 31 62C27 71 17 72 13 64C10 57 18 47 26 35C29 30 31 25 34 22L35 8L47 17C70 17 87 37 87 66Z\"/><circle cx=\"34\" cy=\"35\" r=\"2.8\" style=\"fill:#111\"/><path d=\"M17 60l5-4\" fill=\"none\"/>","B":"<path d=\"M12 85C24 80 40 85 43 70H57C60 85 76 80 88 85L84 93C72 89 58 95 50 85C42 95 28 89 16 93Z\"/><path d=\"M50 18C66 27 73 40 68 50C65 57 61 58 61 63H39C39 58 35 57 32 50C27 40 34 27 50 18Z\"/><rect x=\"34\" y=\"62\" width=\"32\" height=\"9\" rx=\"4\"/><circle cx=\"50\" cy=\"13\" r=\"7\"/><path d=\"M50 32V49M42 39H58\" fill=\"none\"/>","Q":"<path d=\"M28 66L15 30L33 52L31 20L45 50L50 15L55 50L69 20L67 52L85 30L72 66Z\"/><path d=\"M28 66Q50 58 72 66L69 78Q50 72 31 78Z\"/><path d=\"M31 78Q50 72 69 78L76 91Q50 84 24 91Z\"/><circle cx=\"14\" cy=\"27\" r=\"6\"/><circle cx=\"31\" cy=\"17\" r=\"6\"/><circle cx=\"50\" cy=\"12\" r=\"6\"/><circle cx=\"69\" cy=\"17\" r=\"6\"/><circle cx=\"86\" cy=\"27\" r=\"6\"/>","K":"<path d=\"M46 4H54V11H61V19H54V30H46V19H39V11H46Z\" style=\"fill:#111\"/><path d=\"M50 27C59 27 62 37 58 44C66 32 90 34 90 51C90 63 76 66 72 75H28C24 66 10 63 10 51C10 34 34 32 42 44C38 37 41 27 50 27Z\"/><path d=\"M28 73Q50 67 72 73L75 90Q50 96 25 90Z\"/><path d=\"M27 82Q50 76 73 82M50 45V70\" fill=\"none\"/>"},"w":["url(#ww)","#4d2f14",3],"b":["url(#wb)","#1e0f05",3]},"duo":{"s":{"P":"<path d=\"M23 91C23 76 36 69 41 49H59C64 69 77 76 77 91Z\"/><circle cx=\"50\" cy=\"29\" r=\"15\"/><rect x=\"31\" y=\"42\" width=\"38\" height=\"10\" rx=\"5\"/>","R":"<path d=\"M25 15H38V23H44V15H56V23H62V15H75V34L67 42H33L25 34Z\"/><path d=\"M33 42H67L70 70H30Z\"/><path d=\"M25 70H75V80H25Z\"/><path d=\"M18 80H82V91H18Z\"/>","N":"<path d=\"M85 91H33C33 74 47 68 50 53C43 60 37 57 31 62C27 71 17 72 13 64C10 57 18 47 26 35C29 30 31 25 34 22L35 8L47 17C70 17 87 37 87 66Z\"/><circle cx=\"34\" cy=\"35\" r=\"2.8\" style=\"fill:#111\"/><path d=\"M17 60l5-4\" fill=\"none\"/>","B":"<path d=\"M12 85C24 80 40 85 43 70H57C60 85 76 80 88 85L84 93C72 89 58 95 50 85C42 95 28 89 16 93Z\"/><path d=\"M50 18C66 27 73 40 68 50C65 57 61 58 61 63H39C39 58 35 57 32 50C27 40 34 27 50 18Z\"/><rect x=\"34\" y=\"62\" width=\"32\" height=\"9\" rx=\"4\"/><circle cx=\"50\" cy=\"13\" r=\"7\"/><path d=\"M50 32V49M42 39H58\" fill=\"none\"/>","Q":"<path d=\"M28 66L15 30L33 52L31 20L45 50L50 15L55 50L69 20L67 52L85 30L72 66Z\"/><path d=\"M28 66Q50 58 72 66L69 78Q50 72 31 78Z\"/><path d=\"M31 78Q50 72 69 78L76 91Q50 84 24 91Z\"/><circle cx=\"14\" cy=\"27\" r=\"6\"/><circle cx=\"31\" cy=\"17\" r=\"6\"/><circle cx=\"50\" cy=\"12\" r=\"6\"/><circle cx=\"69\" cy=\"17\" r=\"6\"/><circle cx=\"86\" cy=\"27\" r=\"6\"/>","K":"<path d=\"M46 4H54V11H61V19H54V30H46V19H39V11H46Z\" style=\"fill:#111\"/><path d=\"M50 27C59 27 62 37 58 44C66 32 90 34 90 51C90 63 76 66 72 75H28C24 66 10 63 10 51C10 34 34 32 42 44C38 37 41 27 50 27Z\"/><path d=\"M28 73Q50 67 72 73L75 90Q50 96 25 90Z\"/><path d=\"M27 82Q50 76 73 82M50 45V70\" fill=\"none\"/>"},"w":["url(#dw)","#23262b",3.5],"b":["url(#db)","#090a0c",3.5]}};
+function pieceSvg(set,p){
+  const s=PIECESETS[set],[fill,stroke,sw]=s[color(p)];
+  return `<svg viewBox="0 0 100 100" fill="${fill}" stroke="${stroke}" stroke-width="${sw}" stroke-linejoin="round" stroke-linecap="round">${s.s[p.toUpperCase()]}</svg>`;
+}
+const piece=p=>pieceSvg(set,p);
+let states=[initial()],played=[],pos=0,sel=-1,flipped=false,group=-1,chosen=null,lineLen=0,drag=null;
+const cur=()=>states[pos];
+let training=false,side='w',plan=[],fails=0,errors=0,wrong=-1,fine=false,timer=0;
+const yourTurn=()=>training&&!!chosen&&pos<plan.length&&cur().turn===side;
+const movesNow=()=>pos>=LIMIT||(training&&chosen&&!yourTurn())?[]:legal(cur());
+const lineMoveDone=m=>{const s=cur();played.push({m,n:notation(s,m),en:notation(s,m,EN)});states.push(apply(s,m));pos++;sel=-1};
+function auto(){
+  clearTimeout(timer);
+  if(!training||!chosen||pos>=plan.length||cur().turn===side)return;
+  timer=setTimeout(()=>{lineMoveDone(plan[pos]);render();auto()},anim==='arcade'?900:650);
+}
+function startTraining(){
+  clearTimeout(timer);plan=parse(chosen[2]);states=[initial()];played=[];pos=0;sel=-1;
+  fails=errors=0;wrong=-1;fine=false;lineLen=99;$('promo').hidden=true;render();auto();
+}
+// predvolená farba: obrany trénuje čierny, pasce na čierneho biely
+const defaultSide=(g,x)=>x[0].startsWith('Pasca pre čierneho')?'w':(g===1||g===2?'b':'w');
+function attempt(m){
+  const want=plan[pos];
+  if(m.from===want.from&&m.to===want.to&&m.promo===want.promo){
+    fails=0;wrong=-1;fine=true;lineMoveDone(want);render();auto();
+  }else{fails++;errors++;wrong=m.to;fine=false;sel=-1;render()}
+}
+function hintFor(s,m){
+  const t=s.b[m.from].toUpperCase(),him=s.turn==='w'?'b':'w',next=apply(s,m),last=pos?played[pos-1]:null;
+  const cap=!!s.b[m.to]||(t==='P'&&m.to===s.ep);
+  if(cap&&last&&last.m.to===m.to&&/x/.test(last.en))return 'recapture';
+  if(t==='K')return Math.abs(m.to-m.from)===2?'castle':'king';
+  if(inCheck(next,him))return 'check';
+  if(cap)return 'capture';
+  if(t!=='P'&&attacked(s.b,m.from,him))return 'threat';
+  const home=s.turn==='w'?7:0;
+  if((t==='N'||t==='B')&&(m.from>>3)===home)return 'develop';
+  // útočí ťahom na niečo cennejšie ako pešiak?
+  const probe={...next,turn:s.turn,ep:-1};
+  if(legal(probe).some(x=>x.from===m.to&&next.b[x.to]&&next.b[x.to].toUpperCase()!=='P'))return 'attack';
+  if(t==='P')return [2,3,4,5].includes(m.to%8)?'center':'flank';
+  return t==='Q'?'queen':t==='R'?'rook':'piece';
+}
+function drawCoach(){
+  const box=$('coach'),a=$('arrow'),t=T();
+  a.innerHTML='';box.hidden=!training;box.className='';box.innerHTML='';
+  if(!training)return;
+  const say=(tag,text)=>{const e=document.createElement(tag);e.textContent=text;box.append(e);return e};
+  if(!chosen){say('div',t.pick);return}
+  const mine=Math.ceil((plan.length-(side==='w'?0:1))/2);
+  const doneMine=Math.floor((pos+(side==='w'?1:0))/2);
+  say('div',nm(chosen[0]));
+  if(pos>=plan.length){
+    box.className='ok';say('p',t.finished(errors));
+    const row=say('div','');row.className='row';
+    const btn=(text,fn)=>{const b=document.createElement('button');b.className='b';b.textContent=text;b.onclick=fn;row.append(b)};
+    btn(t.again,startTraining);
+    btn(t.nextVar,()=>{
+      const g=OPENINGS.findIndex(o=>o[1].includes(chosen)),list=OPENINGS[g][1],v=(list.indexOf(chosen)+1)%list.length;
+      group=g;side=defaultSide(g,list[v]);flipped=side==='b';load(g,v);renderMenu();markSides();
+    });
+    return;
+  }
+  if(!yourTurn()){say('p',(fine?t.good+' ':'')+t.theirs);if(fine)box.className='ok';return}
+  const count=t.moveNo(doneMine+1,mine);
+  if(fails){
+    box.className='no';say('p',`${count}. ${t.wrong}`);
+    if(fails>=3&&fails<5){say('p',t.fails(fails));say('p',`💡 ${t.hintLabel}: ${t.hints[hintFor(cur(),plan[pos])]}`)}
+    if(fails>=5){
+      say('p',t.arrowText);
+      const at=i=>{const v=flipped?63-i:i;return[v%8+.5,(v>>3)+.5]};
+      const [x1,y1]=at(plan[pos].from),[x2,y2]=at(plan[pos].to),len=Math.hypot(x2-x1,y2-y1),ux=(x2-x1)/len,uy=(y2-y1)/len;
+      const bx=x2-ux*.42,by=y2-uy*.42;
+      a.innerHTML=`<g opacity=".85" style="fill:var(--arrow);stroke:var(--arrow)"><line x1="${x1}" y1="${y1}" x2="${bx}" y2="${by}" stroke-width=".18" stroke-linecap="round"/><polygon stroke="none" points="${x2},${y2} ${bx-uy*.28},${by+ux*.28} ${bx+uy*.28},${by-ux*.28}"/></g>`;
+    }
+  }else say('p',`${count}. ${fine?t.good:t.yours}`);
+}
+const markSides=()=>{
+  document.querySelectorAll('[data-mode]').forEach(b=>b.setAttribute('aria-pressed',(b.dataset.mode==='train')===training));
+  document.querySelectorAll('[data-side]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.side===side));
+  $('sides').hidden=!training;
+};
+
+function play(m){
+  if(pos>=LIMIT)return;
+  const s=cur(),n=notation(s,m);
+  states.length=pos+1;played.length=pos;
+  lineLen=Math.min(lineLen,pos);
+  played.push({m,n,en:notation(s,m,EN)});states.push(apply(s,m));pos++;sel=-1;render();
+}
+function load(g,v){
+  clearTimeout(timer);chosen=g<0?null:OPENINGS[g][1][v];wrong=-1;fails=0;
+  if(training&&chosen){startTraining();return}states=[initial()];played=[];sel=-1;pos=0;
+  if(chosen)for(const m of parse(chosen[2])){const x=cur();played.push({m,n:notation(x,m),en:notation(x,m,EN)});states.push(apply(x,m));pos++}
+  lineLen=played.length;pos=0;$('promo').hidden=true;render();
+}
+const pgn=()=>played.map((x,i)=>(i%2?'':(i/2+1)+'. ')+x.en).join(' ');
+function renderMenu(){
+  const box=$('openings');box.innerHTML='';
+  const add=(parent,text,pressed,cls,fn)=>{
+    const b=document.createElement('button');b.className='b '+cls;b.textContent=text;b.onclick=fn;
+    if(pressed!==null)b.setAttribute('aria-pressed',pressed);
+    b.dataset.k=text+cls;parent.append(b);return b;
+  };
+  if(!training)add(box,T().free,!chosen,'',()=>{group=-1;load(-1);renderMenu()});
+  OPENINGS.forEach(([name,list],g)=>{
+    const open=group===g;
+    const head=add(box,(open?'▾ ':'▸ ')+nm(name),null,list.includes(chosen)?'active':'',()=>{group=open?-1:g;renderMenu();$('openings').querySelectorAll('.head')[g].focus()});
+    head.classList.add('head');head.setAttribute('aria-expanded',open);
+    if(!open)return;
+    const sub=document.createElement('div');sub.className='list sub';box.append(sub);
+    list.forEach((x,v)=>{
+      if(x[3]&&x[3]!==list[v-1]?.[3]){const h=document.createElement('h3');h.textContent=nm(x[3]);sub.append(h)}
+      add(sub,nm(x[0]),x===chosen,'',()=>{if(training){side=defaultSide(g,x);flipped=side==='b';markSides()}load(g,v);renderMenu()});
+    });
+  });
+}
+function go(p){if(training)return;pos=Math.max(0,Math.min(played.length,p));sel=-1;$('promo').hidden=true;render()}
+
+function tryMove(to){
+  const ms=movesNow().filter(m=>m.from===sel&&m.to===to);
+  if(!ms.length)return false;
+  if(training&&chosen){attempt(ms.find(m=>m.promo===plan[pos].promo)||ms[0]);return true}
+  if(ms.length===1){play(ms[0]);return true}
+  const box=$('promo');box.innerHTML='';box.hidden=false;
+  for(const m of ms){
+    const btn=document.createElement('button');
+    btn.setAttribute('aria-label',T().pieces[m.promo]);
+    btn.innerHTML=piece(cur().turn==='w'?m.promo:m.promo.toLowerCase());
+    btn.onclick=()=>{box.hidden=true;play(m)};
+    box.append(btn);
+  }
+  return true;
+}
+
+const reduced=window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches;
+const pref=(k,ok,d)=>{try{const v=localStorage.getItem(k);if(ok.includes(v))return v}catch(e){}return d};
+let anim=pref('anim',['arcade','smooth','none'],reduced?'none':'arcade'),theme=pref('board',['blue','brown'],'blue');
+let shown=null,dropped=false;
+let set=pref('set',Object.keys(PIECESETS),'original');
+function renderSets(){
+  const box=$('sets');box.innerHTML='';
+  for(const k of Object.keys(PIECESETS)){
+    const b=document.createElement('button');b.className='b';b.setAttribute('aria-pressed',k===set);
+    b.innerHTML=`<span>${T().setNames[k]}</span><span class="prev" aria-hidden="true">${['K','Q','N','p','r','b'].map(p=>pieceSvg(k,p)).join('')}</span>`;
+    b.onclick=()=>{set=k;try{localStorage.setItem('set',k)}catch(e){}$('fx').innerHTML='';renderSets();render();box.querySelector('[aria-pressed="true"]').focus()};
+    box.append(b);
+  }
+}
+const view=i=>{const v=flipped?63-i:i;return[v%8,v>>3]};
+function fxAdd(tag,x,y,w,style){
+  const e=document.createElement(tag);
+  Object.assign(e.style,{left:x*12.5+'%',top:y*12.5+'%',width:w*12.5+'%',height:w*12.5+'%'},style);
+  $('fx').append(e);return e;
+}
+function fxRun(e,frames,opt){const a=e.animate(frames,{fill:'both',easing:'ease-out',...opt});a.onfinish=()=>e.remove();return a}
+function burst(x,y,n,colors,reach,delay){
+  for(let k=0;k<n;k++){
+    const an=k/n*Math.PI*2+Math.random()*.5,d=reach*(.6+Math.random()*.7),size=.07+Math.random()*.08;
+    const e=fxAdd('div',x+.5-size/2,y+.5-size/2,size,{background:colors[k%colors.length],borderRadius:k%3?'50%':'2px'});
+    fxRun(e,[{transform:'translate(0,0) scale(1)',opacity:1},{transform:`translate(${Math.cos(an)*d/size*100}%,${(Math.sin(an)*d+.25)/size*100}%) rotate(${an*3}rad) scale(.2)`,opacity:0}],{duration:520,delay});
+  }
+}
+function ring(x,y,color,delay,scale){
+  const e=fxAdd('div',x,y,1,{border:'3px solid '+color,borderRadius:'50%',boxShadow:'0 0 14px '+color});
+  fxRun(e,[{transform:'scale(.3)',opacity:1},{transform:`scale(${scale})`,opacity:0}],{duration:420,delay});
+}
+function shatter(x,y,p,delay){
+  const still=fxAdd('div',x,y,1,{});still.innerHTML=piece(p);fxRun(still,[{opacity:1},{opacity:1}],{duration:delay});
+  [['0 0,50% 0,50% 50%,0 50%',-1,-1],['50% 0,100% 0,100% 50%,50% 50%',1,-1],['0 50%,50% 50%,50% 100%,0 100%',-1,1],['50% 50%,100% 50%,100% 100%,50% 100%',1,1]].forEach(([poly,dx,dy])=>{
+    const e=fxAdd('div',x,y,1,{clipPath:`polygon(${poly})`});e.innerHTML=piece(p);
+    e.animate([{opacity:0},{opacity:0}],{duration:delay,fill:'backwards'});
+    fxRun(e,[{transform:'translate(0,0) rotate(0)',opacity:1},{transform:`translate(${dx*75}%,${dy*55+35}%) rotate(${dx*dy*110}deg) scale(.6)`,opacity:0}],{duration:560,delay,fill:'forwards'});
+  });
+}
+function bolt(x1,y1,x2,y2,delay){
+  const pts=[];for(let k=0;k<=8;k++){const t=k/8,j=k%8?(Math.random()-.5)*.55:0;pts.push(`${x1+.5+(x2-x1)*t+j},${y1+.5+(y2-y1)*t-j}`)}
+  const e=fxAdd('div',0,0,8,{});
+  e.innerHTML=`<svg viewBox="0 0 8 8"><polyline points="${pts.join(' ')}" fill="none" stroke="#7fd8ff" stroke-width=".16" stroke-linejoin="round" opacity=".7"/><polyline points="${pts.join(' ')}" fill="none" stroke="#fff" stroke-width=".05"/></svg>`;
+  fxRun(e,[{opacity:0},{opacity:1,offset:.1},{opacity:.2,offset:.3},{opacity:1,offset:.5},{opacity:0}],{duration:520,delay});
+}
+function slide(from,to,arcade,byHand){
+  const el=$('board').querySelector(`[data-i="${to}"]`),img=el.querySelector('svg');if(!img)return 0;
+  const size=$('board').clientWidth/8,[x1,y1]=view(from),[x2,y2]=view(to);
+  const at=(k,lift=0,sx=1,sy=sx)=>`translate(${(x1-x2)*size*(1-k)}px,${(y1-y2)*size*(1-k)-lift*size}px) scale(${sx},${sy})`;
+  el.style.zIndex=5;
+  if(!arcade){img.animate([{transform:at(0)},{transform:at(1)}],{duration:260,easing:'ease-in-out'});return 260}
+  if(byHand){img.animate([{transform:'scale(1.3) translateY(-12%)'},{transform:'scale(1.2,.76) translateY(10%)',offset:.55},{transform:'scale(.95,1.07)',offset:.8},{transform:'none'}],{duration:260});return 140}
+  const jump=el.getAttribute('aria-label').match(/jazdec|knight/)?.85:.3;
+  img.animate([
+    {transform:at(0),offset:0},
+    {transform:at(0,.12,1.18,.84),offset:.12,easing:'ease-in'},
+    {transform:at(.5,jump,1.42),offset:.46},
+    {transform:at(.96,.22,1.34),offset:.68,easing:'ease-in'},
+    {transform:at(1,-.08,1.24,.7),offset:.77},
+    {transform:at(1,.07,.94,1.09),offset:.89},
+    {transform:at(1),offset:1}],{duration:540});
+  for(let k=1;k<=3;k++){
+    const t=k/4,g=fxAdd('div',x1+(x2-x1)*t,y1+(y2-y1)*t-jump*Math.sin(Math.PI*t),1,{});g.innerHTML=img.outerHTML;
+    g.animate([{opacity:0},{opacity:0}],{duration:110+k*60,fill:'backwards'});
+    fxRun(g,[{opacity:.42,transform:'scale(1.3)'},{opacity:0,transform:'scale(1)'}],{duration:220,delay:110+k*60,fill:'forwards'});
+  }
+  return 410;
+}
+function animate(){
+  const prev=shown;shown={states,pos,flipped,played:played[pos-1]};
+  if(!prev||prev.flipped!==flipped){$('fx').innerHTML='';return}
+  const forward=prev.states===states&&pos===prev.pos+1,back=prev.states===states&&pos===prev.pos-1;
+  if(!forward&&!back){if(prev.pos!==pos||prev.states!==states)$('fx').innerHTML='';return}
+  $('fx').innerHTML='';const byHand=dropped;dropped=false;
+  if(anim==='none')return;
+  if(back){const m=prev.played?.m;if(m)slide(m.to,m.from,false);return}
+  const m=played[pos-1].m,before=states[pos-1],p=before.b[m.from],arcade=anim==='arcade';
+  const epTaken=p.toUpperCase()==='P'&&m.to===before.ep,takenAt=epTaken?m.to+(before.turn==='w'?8:-8):m.to,taken=before.b[takenAt];
+  const hit=slide(m.from,m.to,arcade,byHand);
+  if(p.toUpperCase()==='K'&&Math.abs(m.to-m.from)===2){const right=m.to>m.from;slide(right?m.from+3:m.from-4,right?m.from+1:m.from-1,arcade,false)}
+  if(!arcade){if(taken){const[x,y]=view(takenAt),g=fxAdd('div',x,y,1,{});g.innerHTML=piece(taken);fxRun(g,[{opacity:1},{opacity:0}],{duration:260})}return}
+  const[x,y]=view(m.to);
+  ring(x,y,'#ffd54a',hit,1.6);burst(x,y,8,['#fff3c4','#ffd54a'],.65,hit);
+  if(taken){
+    const[tx,ty]=view(takenAt);shatter(tx,ty,taken,hit);burst(tx,ty,18,['#ff7a2f','#ffd54a','#fff'],1.4,hit);ring(tx,ty,'#ff5a2a',hit+60,2.5);
+    $('board').animate([{transform:'translate(0,0)'},{transform:'translate(-6px,4px)'},{transform:'translate(5px,-4px)'},{transform:'translate(-3px,-2px)'},{transform:'translate(0,0)'}],{duration:260,delay:hit});
+  }
+  const s=cur();
+  if(inCheck(s,s.turn)){
+    const k=s.b.indexOf(s.turn==='w'?'K':'k'),[kx,ky]=view(k);
+    bolt(x,y,kx,ky,hit);ring(kx,ky,'#ff2d2d',hit+80,2.2);
+    const f=fxAdd('div',kx,ky,1,{background:'radial-gradient(circle,rgba(255,40,40,.85),transparent 70%)'});fxRun(f,[{opacity:0},{opacity:1},{opacity:0},{opacity:1},{opacity:0}],{duration:700,delay:hit});
+  }
+}
+function applyLook(){
+  renderSets();
+  document.querySelector('.bw').dataset.board=theme;
+  document.querySelectorAll('[data-anim]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.anim===anim));
+  document.querySelectorAll('[data-board]').forEach(b=>{if(b.tagName==='BUTTON')b.setAttribute('aria-pressed',b.dataset.board===theme)});
+}
+
+function render(){
+  const s=cur(),moves=legal(s),targets=new Set(movesNow().filter(m=>m.from===sel).map(m=>m.to));
+  const last=pos?played[pos-1].m:null,board=$('board');
+  const focus=document.activeElement?.dataset?.i;
+  board.innerHTML='';
+  for(let v=0;v<64;v++){
+    const i=flipped?63-v:v,p=s.b[i],el=document.createElement('button');
+    el.className='sq'+(((i>>3)+i)%2?' d':'')+(i===sel||(last&&(i===last.from||i===last.to))?' mark':'')+(targets.has(i)?' to':'')+(i===wrong?' bad':'')+(p?' occ':'');
+    el.dataset.i=i;
+    el.setAttribute('aria-label',sqName(i)+(p?', '+(color(p)==='w'?T().wp:T().bp)+' '+T().pieces[p.toUpperCase()]:''));
+    el.innerHTML=(v%8===0?`<span class="c r">${sqName(i)[1]}</span>`:'')+(v>=56?`<span class="c f">${sqName(i)[0]}</span>`:'')+(p?piece(p):'');
+    board.append(el);
+  }
+  if(focus!==undefined)board.querySelector(`[data-i="${focus}"]`)?.focus();
+
+  const t=T(),who=s.turn==='w'?t.white:t.black;
+  $('status').textContent=!moves.length?(inCheck(s,s.turn)?t.mate(s.turn==='w'?t.black:t.white):t.stale)
+    :pos>=LIMIT?t.limit:t.turn((pos>>1)+1,who,inCheck(s,s.turn));
+  const info=$('info');info.innerHTML='';
+  if(chosen&&!training){
+    const [name,key,line]=chosen,n=line.split(' ').length,[src,url]=Array.isArray(key)?key:SOURCES[key][0];
+    const note=pos<lineLen?t.theory(Math.ceil(n/2)):pos===n&&lineLen===n?t.done:t.off;
+    info.innerHTML=`<strong>${nm(name)}</strong><br>${note} ${t.source}: <a href="${url}" target="_blank" rel="noopener">${src}</a>`;
+  }
+  $('analyze').href='https://www.chess.com/analysis?'+(played.length?'pgn='+encodeURIComponent(pgn()):'fen='+encodeURIComponent(fen(s,pos)))+'&flip='+flipped;
+  $('copy').disabled=!played.length;$('copy').textContent=t.copy;$('pgnbox').hidden=true;
+  const list=$('moves');
+  list.innerHTML=played.length?'':`<span style="grid-column:1/-1" class="n">${T().empty}</span>`;
+  played.forEach((x,i)=>{
+    if(i%2===0)list.insertAdjacentHTML('beforeend',`<span class="n">${i/2+1}.</span>`);
+    list.insertAdjacentHTML('beforeend',`<span class="${(i===pos-1?'cur':'')+(chosen&&i>=lineLen?' own':'')}">${lang==='en'?x.en:x.n}</span>`);
+    if(i%2===0&&i===played.length-1)list.insertAdjacentHTML('beforeend','<span></span>');
+  });
+  $('start').disabled=$('prev').disabled=pos===0;
+  $('next').disabled=$('end').disabled=pos===played.length;
+  if(training)for(const id of ['start','prev','next','end'])$(id).disabled=true;
+  $('status').hidden=training;drawCoach();animate();
+  const c=list.querySelector('.cur');
+  if(c){const d=c.getBoundingClientRect(),l=list.getBoundingClientRect();if(d.bottom>l.bottom)list.scrollTop+=d.bottom-l.bottom;else if(d.top<l.top)list.scrollTop-=l.top-d.top}
+}
+
+const board=$('board');
+board.addEventListener('pointerdown',e=>{
+  const el=e.target.closest('.sq');if(!el||e.button)return;
+  const i=+el.dataset.i,p=cur().b[i];
+  if(sel>=0&&sel!==i&&tryMove(i))return;
+  if(p&&color(p)===cur().turn){
+    drag={from:i,x:e.clientX,y:e.clientY,was:sel===i,ghost:null};
+    sel=i;render();
+  }else{sel=-1;render()}
+});
+window.addEventListener('pointermove',e=>{
+  if(!drag)return;
+  if(!drag.ghost){
+    if(Math.hypot(e.clientX-drag.x,e.clientY-drag.y)<5)return;
+    const src=board.querySelector(`[data-i="${drag.from}"] svg`),size=board.clientWidth/8;
+    drag.ghost=src.cloneNode(true);drag.ghost.id='ghost';
+    drag.ghost.style.width=drag.ghost.style.height=size+'px';
+    document.body.append(drag.ghost);src.style.opacity=.25;
+  }
+  const h=parseFloat(drag.ghost.style.width)/2;
+  drag.ghost.style.left=e.clientX-h+'px';drag.ghost.style.top=e.clientY-h+'px';
+});
+function endDrag(e){
+  if(!drag)return;
+  const d=drag;drag=null;d.ghost?.remove();
+  const el=e.type==='pointerup'&&document.elementFromPoint(e.clientX,e.clientY)?.closest('.sq');
+  if(el&&+el.dataset.i!==d.from){dropped=!!d.ghost;const done=tryMove(+el.dataset.i);dropped=false;if(done)return}
+  if(!d.ghost&&d.was)sel=-1;
+  render();
+}
+window.addEventListener('pointerup',endDrag);
+window.addEventListener('pointercancel',endDrag);
+board.addEventListener('click',e=>{ // ovládanie klávesnicou
+  const el=e.target.closest('.sq');if(!el||e.detail)return;
+  const i=+el.dataset.i,p=cur().b[i];
+  if(sel>=0&&tryMove(i))return;
+  sel=p&&color(p)===cur().turn?i:-1;render();
+});
+
+$('start').onclick=()=>go(0);
+$('prev').onclick=()=>go(pos-1);
+$('next').onclick=()=>go(pos+1);
+$('end').onclick=()=>go(played.length);
+$('copy').onclick=()=>{
+  const text=pgn(),show=()=>{const t=$('pgnbox');t.value=text;t.hidden=false;t.select()};
+  if(!navigator.clipboard){show();return}
+  navigator.clipboard.writeText(text).then(()=>$('copy').textContent=T().copied,show);
+};
+document.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>{
+  const on=b.dataset.mode==='train';if(on===training)return;
+  training=on;clearTimeout(timer);wrong=-1;fails=0;
+  if(chosen){
+    const g=OPENINGS.findIndex(o=>o[1].includes(chosen));
+    if(on){side=defaultSide(g,chosen);flipped=side==='b'}
+    load(g,OPENINGS[g][1].indexOf(chosen));
+  }else load(-1);
+  markSides();renderMenu();
+});
+document.querySelectorAll('[data-side]').forEach(b=>b.onclick=()=>{
+  side=b.dataset.side;flipped=side==='b';markSides();
+  if(chosen)startTraining();else render();
+});
+document.querySelectorAll('button[data-anim]').forEach(b=>b.onclick=()=>{anim=b.dataset.anim;try{localStorage.setItem('anim',anim)}catch(e){}$('fx').innerHTML='';applyLook()});
+document.querySelectorAll('button[data-board]').forEach(b=>b.onclick=()=>{theme=b.dataset.board;try{localStorage.setItem('board',theme)}catch(e){}applyLook()});
+$('gear').onclick=()=>{clearTimeout(timer);$('settings').showModal()};
+$('close').onclick=()=>$('settings').close();
+$('settings').onclick=e=>{if(e.target===$('settings'))$('settings').close()};
+$('settings').onclose=()=>auto();
+$('flip').onclick=()=>{flipped=!flipped;render()};
+window.addEventListener('keydown',e=>{
+  if($('settings').open)return;
+  if(e.key==='ArrowLeft')go(pos-1);
+  if(e.key==='ArrowRight')go(pos+1);
+});
+function applyLang(){
+  const t=T();
+  document.documentElement.lang=lang;document.title=t.title;
+  document.querySelectorAll('[data-t]').forEach(e=>e.textContent=t[e.dataset.t]);
+  document.querySelectorAll('[data-a]').forEach(e=>e.setAttribute('aria-label',t[e.dataset.a]));
+  document.querySelectorAll('.lang button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.l===lang));
+  applyLook();markSides();renderMenu();render();
+}
+document.querySelectorAll('.lang button').forEach(b=>b.onclick=()=>{
+  lang=b.dataset.l;try{localStorage.setItem('lang',lang)}catch(e){}
+  $('promo').hidden=true;applyLang();
+});
+load(-1);applyLang();
+</script>
